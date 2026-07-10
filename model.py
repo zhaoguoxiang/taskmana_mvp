@@ -51,6 +51,7 @@ class Task(SQLModel, table=True):
 
     # ── Status ──
     status: TaskStatus = Field(default=TaskStatus.TODO)
+    position: int = Field(default=0, index=True)
 
     # ── Time ──
     deadline: Optional[datetime] = Field(default=None)

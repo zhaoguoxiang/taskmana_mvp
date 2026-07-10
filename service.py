@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from model import Task, Link, AuditLog, LinkType, TaskStatus, TaskType
@@ -32,8 +33,15 @@ def create_task(
     plan: str | None = None,
     log: str | None = None,
     review: str | None = None,
+    position: int | None = None,
 ) -> Task:
     """Create a new Task and return it (with auto-generated id)."""
+    if position is None:
+        current_top = session.exec(
+            select(func.min(Task.position)).where(Task.status == status)
+        ).one()
+        position = (current_top if current_top is not None else 0) - 1
+
     task = Task(
         title=title,
         task_type=task_type,
@@ -48,6 +56,7 @@ def create_task(
         plan=plan,
         log=log,
         review=review,
+        position=position,
     )
     session.add(task)
     session.commit()
@@ -56,8 +65,8 @@ def create_task(
 
 
 def list_tasks(session: Session) -> list[Task]:
-    """Return all tasks, newest first."""
-    return list(session.exec(select(Task).order_by(Task.id.desc())).all())
+    """Return all tasks in board order."""
+    return list(session.exec(select(Task).order_by(Task.position.asc(), Task.id.desc())).all())
 
 
 def read_task(session: Session, task_id: int) -> Task | None:
@@ -69,12 +78,12 @@ def update_task(session: Session, task_id: int, **fields) -> Task | None:
     """Update mutable fields on a Task.
 
     Allowed: description, task_type, tags, source, status,
-             deadline, duration, people, location, plan, log, review.
+             deadline, duration, people, location, plan, log, review, position.
     """
     allowed = {
         "title", "description", "task_type", "tags", "source", "status",
         "deadline", "duration", "people", "location",
-        "plan", "log", "review",
+        "plan", "log", "review", "position",
     }
     task = session.get(Task, task_id)
     if task is None:

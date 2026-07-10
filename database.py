@@ -14,6 +14,7 @@ from typing import Generator
 from sqlmodel import SQLModel, Session, create_engine
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
+from sqlalchemy import text
 
 # Default database file lives next to the project root.
 DEFAULT_DB_PATH = Path(__file__).resolve().parent / "taskmana.db"
@@ -49,6 +50,13 @@ def init_db(db_path: str | Path | None = None):
     # Import all models so SQLModel metadata sees them before create_all.
     import model  # noqa: F401
     SQLModel.metadata.create_all(engine)
+
+    with engine.begin() as connection:
+        columns = connection.execute(text("PRAGMA table_info(task)")).fetchall()
+        column_names = {column[1] for column in columns}
+        if "position" not in column_names:
+            connection.execute(text("ALTER TABLE task ADD COLUMN position INTEGER NOT NULL DEFAULT 0"))
+            connection.execute(text("CREATE INDEX IF NOT EXISTS ix_task_position ON task (position)"))
 
     # Register audit event listeners (after tables are created).
     import audit  # noqa: F401

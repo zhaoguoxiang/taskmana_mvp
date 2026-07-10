@@ -28,6 +28,7 @@ def task_to_dict(t: Task) -> dict[str, Any]:
         "description": t.description,
         "source": t.source,
         "status": t.status.value if hasattr(t.status, "value") else t.status,
+        "position": t.position,
         "deadline": t.deadline.isoformat() if t.deadline else None,
         "duration": t.duration,
         "people": t.people,

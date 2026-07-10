@@ -100,6 +100,7 @@ function showApp(user) {
   document.getElementById('login-page').hidden = true;
   document.getElementById('app-root').hidden = false;
   document.getElementById('header-username').textContent = user?.username || '';
+  initCompactMode();
 
   // Lazy init: only set up modals/tabs if not already done
   if (!document.getElementById('app-root').dataset.initialized) {
@@ -141,6 +142,30 @@ function initTheme() {
       toggle.textContent = next === 'dark' ? '🌙' : '☀️';
       onThemeChanged();
     }
+  });
+}
+
+function initCompactMode() {
+  const toggle = document.getElementById('btn-compact');
+  if (!toggle || toggle.dataset.initialized) return;
+
+  const applyCompact = enabled => {
+    if (enabled) {
+      document.documentElement.dataset.compact = 'true';
+      toggle.textContent = '▤';
+    } else {
+      delete document.documentElement.dataset.compact;
+      toggle.textContent = '📐';
+    }
+    toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+  };
+
+  applyCompact(localStorage.getItem('taskmana_compact') === 'true');
+  toggle.dataset.initialized = '1';
+  toggle.addEventListener('click', () => {
+    const enabled = document.documentElement.dataset.compact !== 'true';
+    applyCompact(enabled);
+    localStorage.setItem('taskmana_compact', enabled ? 'true' : 'false');
   });
 }
 
@@ -345,6 +370,14 @@ function bindCardInteractions(container) {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
       body.classList.add('drag-over');
+      if (!draggedCard) return;
+
+      const afterCard = getDragAfterCard(body, e.clientY);
+      if (afterCard) {
+        body.insertBefore(draggedCard, afterCard);
+      } else {
+        body.appendChild(draggedCard);
+      }
     });
 
     body.addEventListener('dragenter', e => {
@@ -366,26 +399,25 @@ function bindCardInteractions(container) {
       if (!draggedCard) return;
 
       const newStatus = body.dataset.status;
-      if (!newStatus || newStatus === dragSourceStatus) return;
+      if (!newStatus) return;
 
       const taskId = parseInt(draggedCard.dataset.taskId);
+      const statusChanged = newStatus !== dragSourceStatus;
 
-      // Optimistic UI: move the card immediately
       draggedCard.dataset.status = newStatus;
-      draggedCard.className = draggedCard.className.replace(/status-\S+/g, '');
-      draggedCard.classList.add(STATUS_CSS[newStatus] || '');
-      // Update the ::before gradient by swapping status classes
-      if (newStatus === 'done' || newStatus === 'cancelled') {
-        draggedCard.classList.add(newStatus === 'done' ? 'status-done' : 'status-cancelled');
-      } else {
-        draggedCard.classList.remove('status-done', 'status-cancelled');
-      }
-      body.appendChild(draggedCard);
+      updateCardStatusClass(draggedCard, newStatus);
+      updateKanbanCounts(container);
 
       try {
-        await API.updateTask(taskId, { status: newStatus });
-        toast(`状态已更新为「${STATUS_LABEL[newStatus]}」`, 'success');
-        // Refresh counts
+        const updates = [];
+        if (statusChanged) updates.push(API.updateTask(taskId, { status: newStatus }));
+        updates.push(syncColumnOrder(body));
+        if (statusChanged && dragSourceStatus) {
+          const sourceBody = container.querySelector(`.kanban-col-body[data-status="${dragSourceStatus}"]`);
+          if (sourceBody) updates.push(syncColumnOrder(sourceBody));
+        }
+        await Promise.all(updates);
+        toast(statusChanged ? `状态已更新为「${STATUS_LABEL[newStatus]}」` : '顺序已更新', 'success');
         refreshTaskList();
       } catch (err) {
         toast(err.message, 'error');
@@ -393,6 +425,39 @@ function bindCardInteractions(container) {
       }
     });
   });
+}
+
+function getDragAfterCard(body, y) {
+  const cards = [...body.querySelectorAll('.task-card:not(.dragging)')];
+  return cards.reduce((closest, card) => {
+    const box = card.getBoundingClientRect();
+    const offset = y - box.top - box.height / 2;
+    if (offset < 0 && offset > closest.offset) {
+      return { offset, element: card };
+    }
+    return closest;
+  }, { offset: Number.NEGATIVE_INFINITY, element: null }).element;
+}
+
+function updateCardStatusClass(card, status) {
+  Object.values(STATUS_CSS).forEach(className => card.classList.remove(className));
+  card.classList.add(STATUS_CSS[status] || '');
+}
+
+function updateKanbanCounts(container) {
+  container.querySelectorAll('.kanban-col').forEach(col => {
+    const count = col.querySelectorAll('.task-card').length;
+    const countEl = col.querySelector('.count');
+    if (countEl) countEl.textContent = count;
+  });
+}
+
+async function syncColumnOrder(body) {
+  const cards = [...body.querySelectorAll('.task-card')];
+  await Promise.all(cards.map((card, index) => {
+    const taskId = parseInt(card.dataset.taskId);
+    return API.updateTask(taskId, { position: index });
+  }));
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

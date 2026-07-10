@@ -105,6 +105,7 @@ class TaskCreate(BaseModel):
     plan: str | None = None
     log: str | None = None
     review: str | None = None
+    position: int | None = None
 
 
 class TaskUpdate(BaseModel):
@@ -121,6 +122,7 @@ class TaskUpdate(BaseModel):
     plan: str | None = None
     log: str | None = None
     review: str | None = None
+    position: int | None = None
 
 
 class LinkCreate(BaseModel):
@@ -192,7 +194,7 @@ def api_list_tasks(
     current_user: User = Depends(get_current_user),
     session: Session = Depends(get_session),
 ):
-    """GET — list all tasks, newest first."""
+    """GET — list all tasks in board order."""
     return [_task_dict(t) for t in list_tasks(session)]
 
 
