@@ -13,6 +13,8 @@ from sqlmodel import Session, select
 
 from model import Task, Link, AuditLog, LinkType, TaskStatus, TaskType
 
+_UNSET = object()
+
 
 # ── Task CRUD ──────────────────────────────────────────────────────────────────
 
@@ -175,15 +177,22 @@ def list_links(session: Session) -> list[Link]:
     return list(session.exec(select(Link).order_by(Link.id.desc())).all())
 
 
-def update_link(session: Session, link_id: int, *, link_type: LinkType | None = None, note: str | None = None) -> Link | None:
+def update_link(
+    session: Session,
+    link_id: int,
+    *,
+    link_type: LinkType | None | object = _UNSET,
+    note: str | None | object = _UNSET,
+) -> Link | None:
     """Update a Link's type or note.  Returns the updated Link or None if not found."""
     link = session.get(Link, link_id)
     if link is None:
         return None
 
-    if link_type is not None:
+    if link_type is not _UNSET and link_type is not None:
         link.link_type = link_type
-    link.note = note
+    if note is not _UNSET:
+        link.note = note
     session.add(link)
     session.commit()
     session.refresh(link)

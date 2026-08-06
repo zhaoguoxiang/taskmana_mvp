@@ -4,10 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TaskMana — 任务图管理系统</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/style.css">
+<link rel="stylesheet" href="/static/css/style.css?v=20260806-5">
 <!-- Vditor Markdown Editor -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vditor/dist/index.css">
 </head>
@@ -17,15 +14,15 @@
 <div id="login-page">
   <div class="login-container">
     <div class="login-card">
-      <h1 class="login-logo"><span>⚡</span> TaskMana</h1>
+      <h1 class="login-logo"><span aria-hidden="true"><i data-lucide="columns-3"></i></span>TaskMana</h1>
       <p class="login-subtitle">登录以继续</p>
       <form id="login-form" autocomplete="off">
         <div class="login-field">
-          <label>用户名</label>
+          <label for="login-username">用户名</label>
           <input type="text" id="login-username" placeholder="输入用户名" required autofocus>
         </div>
         <div class="login-field">
-          <label>密码</label>
+          <label for="login-password">密码</label>
           <input type="password" id="login-password" placeholder="输入密码" required>
         </div>
         <div id="login-error" class="login-error" hidden></div>
@@ -38,43 +35,45 @@
 <!-- ═══ App Root (hidden until login) ═══ -->
 <div id="app-root" hidden>
 
-<!-- ═══ Header ═══ -->
+<!-- ═══ Global navigation ═══ -->
 <header class="app-header">
-  <h1 class="app-logo"><span class="app-logo-icon">⚡</span> TaskMana</h1>
-  <div class="tab-nav">
-    <button class="tab active" data-view="kanban">📋 卡片</button>
-    <button class="tab" data-view="graph">🔗 网络</button>
-  </div>
-  <div class="header-actions">
-    <span id="header-username" class="header-username"></span>
-    <button class="theme-toggle" id="btn-compact" title="切换紧凑模式" aria-label="切换紧凑模式">📐</button>
-    <button class="theme-toggle" id="btn-theme" title="切换主题" aria-label="切换亮色/暗色模式">☀️</button>
-    <button class="btn btn-lg btn-primary" id="btn-new-task">＋ 新建任务</button>
-    <button class="btn btn-lg btn-secondary" id="btn-logout" title="退出登录">🚪</button>
-  </div>
+  <h1 class="app-logo"><span class="app-logo-mark" aria-hidden="true"><i data-lucide="columns-3"></i></span><span>TaskMana</span></h1>
+  <label class="global-search" for="board-search">
+    <i data-lucide="search" aria-hidden="true"></i>
+    <input id="board-search" type="search" placeholder="搜索" autocomplete="off" aria-label="搜索任务">
+  </label>
+  <button class="btn btn-create" id="btn-new-task" type="button"><span>创建</span></button>
+  <button class="icon-btn" id="btn-theme" type="button" title="切换亮色/暗色模式" aria-label="切换亮色/暗色模式">
+    <i data-lucide="moon"></i>
+  </button>
+  <button class="avatar-btn" id="btn-logout" type="button" title="退出登录" aria-label="退出登录">
+    <span id="header-avatar" aria-hidden="true">T</span>
+  </button>
 </header>
+
+<!-- ═══ Board toolbar ═══ -->
+<section class="board-toolbar" aria-label="看板工具栏">
+  <div class="board-title-group">
+    <h2>任务看板</h2>
+  </div>
+  <div class="board-toolbar-actions">
+    <span class="board-member" aria-label="当前成员"><span id="board-avatar">T</span></span>
+  </div>
+</section>
 
 <!-- ═══ Main Content ═══ -->
 <main id="app-main">
   <!-- Filled by JS -->
 </main>
 
-<!-- ═══ Graph Container ═══ -->
-<div id="graph-container" hidden>
-  <div id="graph-cy"></div>
-  <div id="graph-legend" class="graph-legend"></div>
-</div>
-
-<!-- ═══ Modal: New / Edit Task ═══ -->
+<!-- ═══ Modal: New Task ═══ -->
 <dialog id="modal-task" class="modal">
   <div class="modal-content">
     <div class="modal-header">
       <h2 id="modal-task-title">新建任务</h2>
-      <button class="btn-close" data-close="modal-task">&times;</button>
+      <button class="btn-close" data-close="modal-task" title="关闭" aria-label="关闭"><i data-lucide="x"></i></button>
     </div>
     <form id="form-task" autocomplete="off">
-      <input type="hidden" id="ft-id">
-
       <label>标题 <span class="req">*</span></label>
       <input type="text" id="ft-title" required placeholder="任务标题…">
 
@@ -120,8 +119,8 @@
           <input type="datetime-local" id="ft-deadline">
         </div>
         <div class="form-col">
-          <label>预计耗时（分钟）</label>
-          <input type="number" id="ft-duration" min="0" placeholder="60">
+          <label>预计耗时（小时）</label>
+          <input type="number" id="ft-duration" min="0" step="0.25" placeholder="1">
         </div>
       </div>
 
@@ -146,10 +145,10 @@
 
 <!-- ═══ Modal: Task Detail ═══ -->
 <dialog id="modal-detail" class="modal">
-  <div class="modal-content modal-lg">
+  <div class="modal-content">
     <div class="modal-header">
       <h2 id="detail-title">任务详情</h2>
-      <button class="btn-close" data-close="modal-detail">&times;</button>
+      <button class="btn-close" data-close="modal-detail" title="关闭" aria-label="关闭"><i data-lucide="x"></i></button>
     </div>
     <div id="detail-body">
       <!-- Filled by JS -->
@@ -162,14 +161,14 @@
   <div class="modal-content">
     <div class="modal-header">
       <h2 id="modal-md-title">编辑</h2>
-      <button class="btn-close" data-close="modal-md">&times;</button>
+      <button class="btn-close" data-close="modal-md" title="关闭" aria-label="关闭"><i data-lucide="x"></i></button>
     </div>
     <div id="md-editor-container">
       <div class="md-editor-loading"><span class="spinner"></span> 加载编辑器…</div>
     </div>
     <div class="modal-md-footer">
       <button type="button" class="btn btn-secondary" data-close="modal-md">取消</button>
-      <button type="button" class="btn btn-primary" id="btn-md-save">💾 保存</button>
+      <button type="button" class="btn btn-primary" id="btn-md-save"><i data-lucide="save"></i>保存</button>
     </div>
   </div>
 </dialog>
@@ -180,9 +179,9 @@
 </div><!-- /app-root -->
 
 <!-- ═══ Scripts ═══ -->
-<script src="/static/js/cytoscape.min.js"></script>
+<script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/vditor/dist/index.min.js"></script>
-<script src="/static/js/api.js"></script>
-<script src="/static/js/app.js"></script>
+<script src="/static/js/api.js?v=20260806-6"></script>
+<script src="/static/js/app.js?v=20260806-6"></script>
 </body>
 </html>

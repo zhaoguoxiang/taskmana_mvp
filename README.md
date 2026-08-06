@@ -1,18 +1,17 @@
 # TaskMana MVP
 
-TaskMana 是一个基于任务图的轻量任务管理 MVP。任务是节点，任务之间的关系是边；你可以用看板管理任务状态，也可以用网络图查看任务之间的包含、阻塞和派生关系。
+TaskMana 是一个基于任务图的轻量任务管理 MVP。任务是节点，任务之间的关系是边；你可以通过 Trello 风格看板管理任务状态，并在任务详情中维护包含、阻塞和派生关系。
 
 项目当前由 FastAPI 提供 REST API，SQLModel + SQLite 负责数据持久化，前端是一个静态 SPA。
 
 ## 功能特性
 
 - 任务 CRUD：创建、查看、编辑、删除任务
-- 任务看板：按 `todo`、`in_progress`、`blocked`、`done`、`paused`、`cancelled` 分组展示
+- Trello 风格任务看板：按 `todo`、`in_progress`、`blocked`、`done`、`paused`、`cancelled` 分组展示
 - 拖拽改状态：在看板列之间拖动任务卡片即可更新状态
-- 任务详情：维护标题、描述、类型、标签、来源、人员、地点、截止时间和预计耗时
+- 卡片详情：使用主内容与操作侧栏维护描述、字段、状态和任务关系
 - 计划 / 日志 / 复盘：每个任务支持 Markdown 内容编辑
 - 任务关系：支持 `contains`、`blocks`、`derives` 三种链接类型
-- 网络图视图：使用 Cytoscape 展示任务图
 - 审计日志：记录任务和链接的创建、更新、删除快照
 - 图片上传：支持在 Markdown 内容中上传 PNG、JPEG、GIF、WebP、SVG 图片
 - 明暗主题：前端支持亮色 / 暗色模式切换
@@ -26,7 +25,6 @@ TaskMana 是一个基于任务图的轻量任务管理 MVP。任务是节点，�
 - SQLite
 - Uvicorn
 - 原生 HTML / CSS / JavaScript
-- Cytoscape.js
 - Vditor Markdown Editor
 
 ## 许可证
@@ -279,8 +277,7 @@ echo "your-secret-key" | docker secret create taskmana_secret_key -
     ├── index.html         # 前端入口
     ├── css/style.css      # 前端样式
     ├── js/api.js          # 前端 API 客户端
-    ├── js/app.js          # SPA 交互逻辑
-    ├── js/cytoscape.min.js
+    ├── js/app.js          # Trello 风格看板 SPA 交互逻辑
     └── uploads/           # 图片上传目录
 ```
 

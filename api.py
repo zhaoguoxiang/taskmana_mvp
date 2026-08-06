@@ -230,7 +230,15 @@ def api_update_task(
     session: Session = Depends(get_session),
 ):
     """PATCH — update mutable fields on a task."""
-    fields = {k: v for k, v in body.model_dump().items() if v is not None}
+    nullable_fields = {
+        "description", "source", "deadline", "duration", "location",
+        "plan", "log", "review",
+    }
+    fields = {
+        key: value
+        for key, value in body.model_dump(exclude_unset=True).items()
+        if value is not None or key in nullable_fields
+    }
     if not fields:
         raise HTTPException(400, "No fields to update")
     task = update_task(session, task_id, **fields)
@@ -358,7 +366,10 @@ def api_update_link(
     session: Session = Depends(get_session),
 ):
     """PATCH — update a link's type or note."""
-    link = update_link(session, link_id, link_type=body.link_type, note=body.note)
+    fields = body.model_dump(exclude_unset=True)
+    if not fields:
+        raise HTTPException(400, "No fields to update")
+    link = update_link(session, link_id, **fields)
     if link is None:
         raise HTTPException(404, "Link not found")
     return _link_dict(link)

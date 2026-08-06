@@ -1,8 +1,5 @@
 /**
- * TaskMana SPA — simple task list + CRUD modals + graph visualization.
- *
- * Views:  任务列表 (kanban by status), 图视图 (Cytoscape graph)
- * Modals: 新建/编辑任务, 任务详情（含链接管理）
+ * TaskMana SPA — Trello-style task board with CRUD and task relationships.
  */
 
 /* ── Status / Type labels ──────────────────────────────────────────────── */
@@ -17,19 +14,24 @@ const STATUS_CSS = {
 const TYPE_ICON = { execution: '🔨', communication: '💬', composite: '📦' };
 const LINK_LABEL = { contains: '包含', blocks: '阻塞', derives: '派生' };
 const CARD_DELAY_STEPS = 8;
+let latestTasks = [];
+let taskSearchQuery = '';
 
 /* ═══════════════════════════════════════════════════════════════════════════
    INIT
    ═══════════════════════════════════════════════════════════════════════════ */
-let currentView = 'kanban';
-let cyInstance = null;
-let connectModeActive = false;   /* graph connect-mode toggle */
-
 document.addEventListener('DOMContentLoaded', () => {
+  refreshIcons();
   initTheme();
   initAuth();
   initLoginForm();
 });
+
+function refreshIcons(root) {
+  if (window.lucide) {
+    window.lucide.createIcons({ root: root || document });
+  }
+}
 
 /* ── Auth ─────────────────────────────────────────────────────────────── */
 function initAuth() {
@@ -92,23 +94,22 @@ function initLoginForm() {
 function showLogin() {
   document.getElementById('login-page').hidden = false;
   document.getElementById('app-root').hidden = true;
-  // Kill graph if running
-  if (cyInstance) { cyInstance.destroy(); cyInstance = null; }
 }
 
 function showApp(user) {
   document.getElementById('login-page').hidden = true;
   document.getElementById('app-root').hidden = false;
-  document.getElementById('header-username').textContent = user?.username || '';
-  initCompactMode();
+  document.getElementById('header-avatar').textContent = (user?.username || 'T').charAt(0).toUpperCase();
+  document.getElementById('board-avatar').textContent = (user?.username || 'T').charAt(0).toUpperCase();
 
-  // Lazy init: only set up modals/tabs if not already done
+  // Lazy init: only set up modal and form handlers once.
   if (!document.getElementById('app-root').dataset.initialized) {
     document.getElementById('app-root').dataset.initialized = '1';
     initModals();
-    initTabs();
+    initBoardChrome();
     initTaskForm();
   }
+  refreshIcons(document.getElementById('app-root'));
   refreshTaskList();
 }
 
@@ -118,62 +119,28 @@ function initTheme() {
   const saved = localStorage.getItem('taskmana_theme');
   if (saved) {
     document.documentElement.dataset.theme = saved;
-    toggle.textContent = saved === 'dark' ? '🌙' : '☀️';
-  } else if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+  } else {
     document.documentElement.dataset.theme = 'dark';
-    toggle.textContent = '🌙';
   }
+
+  const updateIcon = theme => {
+    toggle.innerHTML = `<i data-lucide="${theme === 'dark' ? 'sun' : 'moon'}"></i>`;
+    refreshIcons(toggle);
+  };
+  updateIcon(document.documentElement.dataset.theme || 'light');
 
   toggle.addEventListener('click', () => {
     const current = document.documentElement.dataset.theme;
     const next = current === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = next;
-    toggle.textContent = next === 'dark' ? '🌙' : '☀️';
+    updateIcon(next);
     localStorage.setItem('taskmana_theme', next);
-    toggle.style.transform = 'rotate(180deg) scale(1.2)';
-    setTimeout(() => { toggle.style.transform = ''; }, 300);
-    onThemeChanged();
+    _mdEditorInstance?.setTheme(
+      next === 'dark' ? 'dark' : 'classic',
+      next === 'dark' ? 'dark' : 'light',
+    );
   });
 
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', e => {
-    if (!localStorage.getItem('taskmana_theme')) {
-      const next = e.matches ? 'dark' : 'light';
-      document.documentElement.dataset.theme = next;
-      toggle.textContent = next === 'dark' ? '🌙' : '☀️';
-      onThemeChanged();
-    }
-  });
-}
-
-function initCompactMode() {
-  const toggle = document.getElementById('btn-compact');
-  if (!toggle || toggle.dataset.initialized) return;
-
-  const applyCompact = enabled => {
-    if (enabled) {
-      document.documentElement.dataset.compact = 'true';
-      toggle.textContent = '▤';
-    } else {
-      delete document.documentElement.dataset.compact;
-      toggle.textContent = '📐';
-    }
-    toggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
-  };
-
-  applyCompact(localStorage.getItem('taskmana_compact') === 'true');
-  toggle.dataset.initialized = '1';
-  toggle.addEventListener('click', () => {
-    const enabled = document.documentElement.dataset.compact !== 'true';
-    applyCompact(enabled);
-    localStorage.setItem('taskmana_compact', enabled ? 'true' : 'false');
-  });
-}
-
-/* Global theme-change handler: re-render graph if visible */
-function onThemeChanged() {
-  if (currentView === 'graph' && cyInstance) {
-    renderGraph();
-  }
 }
 
 /* ── Modal open/close ───────────────────────────────────────────────────── */
@@ -192,46 +159,23 @@ function initModals() {
   document.getElementById('modal-md').addEventListener('close', () => _closeMdEditor());
 }
 
-/* ── Tab switching ──────────────────────────────────────────────────────── */
-function initTabs() {
-  document.querySelectorAll('.tab').forEach(tab => {
-    tab.addEventListener('click', () => {
-      const view = tab.dataset.view;
-      if (view === currentView) return;
-      switchView(view);
-    });
+function initBoardChrome() {
+  const search = document.getElementById('board-search');
+  search.addEventListener('input', () => {
+    taskSearchQuery = search.value.trim().toLocaleLowerCase('zh-CN');
+    renderTaskList(document.getElementById('app-main'), latestTasks);
   });
-}
-
-function switchView(view) {
-  currentView = view;
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === view));
-  const main = document.getElementById('app-main');
-  const graph = document.getElementById('graph-container');
-
-  if (view === 'graph') {
-    main.hidden = true;
-    graph.hidden = false;
-    renderGraph();
-  } else {
-    graph.hidden = true;
-    main.hidden = false;
-    if (cyInstance) { cyInstance.destroy(); cyInstance = null; }
-    connectModeActive = false;
-    _closeGraphPopover();
-    refreshTaskList();
-  }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
    TASK LIST VIEW (Kanban)
    ═══════════════════════════════════════════════════════════════════════════ */
 async function refreshTaskList() {
-  if (currentView === 'graph') { renderGraph(); return; }
   const main = document.getElementById('app-main');
   main.innerHTML = renderSkeletonKanban();
   try {
     const tasks = await fetchAllTasks();
+    latestTasks = tasks;
     renderTaskList(main, tasks);
   } catch (e) {
     main.innerHTML = `<div class="empty-state"><span class="empty-icon">⚠️</span>加载失败: ${esc(e.message)}</div>`;
@@ -244,7 +188,7 @@ function renderSkeletonKanban() {
   for (const label of cols) {
     const count = 2 + Math.floor(Math.random() * 3);
     html += `<div class="kanban-col">`;
-    html += `<div class="kanban-col-header">${label} <span class="count">—</span></div>`;
+    html += `<div class="kanban-col-header"><span>${label}</span><span class="count">—</span></div>`;
     html += `<div class="kanban-col-body">`;
     for (let i = 0; i < count; i++) {
       html += `<div class="skeleton skeleton-card"></div>`;
@@ -261,13 +205,12 @@ async function fetchAllTasks() {
 }
 
 function renderTaskList(container, tasks) {
-  if (tasks.length === 0) {
-    container.innerHTML = '<div class="empty-state"><span class="empty-icon">📋</span>暂无任务<br><small>点击「＋ 新建任务」开始</small></div>';
-    return;
-  }
-
+  const visibleTasks = taskSearchQuery
+    ? tasks.filter(task => [task.title, task.description, task.source, ...(task.tags || []), ...(task.people || [])]
+      .some(value => String(value || '').toLocaleLowerCase('zh-CN').includes(taskSearchQuery)))
+    : tasks;
   const groups = { todo: [], in_progress: [], blocked: [], done: [], paused: [], cancelled: [] };
-  for (const t of tasks) {
+  for (const t of visibleTasks) {
     (groups[t.status] = groups[t.status] || []).push(t);
   }
 
@@ -277,19 +220,23 @@ function renderTaskList(container, tasks) {
   for (const status of columns) {
     const items = groups[status] || [];
     html += `<div class="kanban-col" data-status="${status}">`;
-    html += `<div class="kanban-col-header">${STATUS_LABEL[status]} <span class="count">${items.length}</span></div>`;
+    html += `<div class="kanban-col-header"><span>${STATUS_LABEL[status]}</span><span class="count">${items.length}</span></div>`;
     html += `<div class="kanban-col-body" data-status="${status}">`;
     for (const t of items) {
       html += taskCard(t, cardIndex);
       cardIndex++;
     }
-    html += `</div></div>`;
+    html += `</div><button class="add-card-btn" type="button" data-add-status="${status}"><i data-lucide="plus"></i><span>添加卡片</span></button></div>`;
   }
   html += '</div>';
   container.innerHTML = html;
   container.querySelectorAll('.task-card[data-delay]').forEach(card => {
     card.style.setProperty('--card-delay', `${parseInt(card.dataset.delay) * 0.04}s`);
   });
+  container.querySelectorAll('[data-add-status]').forEach(button => {
+    button.addEventListener('click', () => openTaskModal(button.dataset.addStatus));
+  });
+  refreshIcons(container);
   bindCardInteractions(container);
 }
 
@@ -298,9 +245,8 @@ function taskCard(t, index) {
   const statusClass = STATUS_CSS[t.status] || '';
   const title = esc(t.title || '');
   const desc = t.description ? esc(t.description) : '';
-  const people = t.people?.length ? '👥 ' + t.people.join(', ') : '';
-  const deadline = t.deadline ? new Date(t.deadline).toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' }) : '';
-  const deadlineFull = t.deadline ? new Date(t.deadline).toLocaleDateString('zh-CN') : '';
+  const people = t.people?.length ? t.people.join(', ') : '';
+  const deadline = t.deadline ? new Date(t.deadline).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' }) : '';
   const tags = t.tags?.length ? t.tags.map(x => `<span class="tag">${esc(x)}</span>`).join('') : '';
   const delayStep = Math.min(index || 0, CARD_DELAY_STEPS);
   const planHas = t.plan ? 'has-content' : '';
@@ -308,18 +254,20 @@ function taskCard(t, index) {
   const reviewHas = t.review ? 'has-content' : '';
   return `
     <div class="task-card ${statusClass}" data-task-id="${t.id}" data-status="${t.status}" draggable="true" data-delay="${delayStep}">
-      <div class="tc-desc"><span class="task-id">#${t.id}</span> ${typeIcon} ${title}</div>
-      ${desc ? `<div class="tc-desc-sub">${desc}</div>` : ''}
       ${tags ? `<div class="tc-tags">${tags}</div>` : ''}
-      ${deadlineFull ? `<div class="tc-deadline">📅 ${deadlineFull}</div>` : `<div class="tc-deadline tc-deadline-none">📅 无截止</div>`}
+      <div class="tc-desc"><span class="task-type" title="任务类型">${typeIcon}</span>${title}</div>
+      ${desc ? `<div class="tc-desc-sub">${desc}</div>` : ''}
       <div class="tc-meta">
-        ${people ? `<span>${people}</span>` : ''}
-        ${t.duration ? `<span>⏱ ${t.duration}min</span>` : ''}
+        <span class="task-id">#${t.id}</span>
+        ${deadline ? `<span class="tc-deadline"><i data-lucide="clock-3"></i>${deadline}</span>` : ''}
+        ${t.duration ? `<span><i data-lucide="timer"></i>${formatDurationHours(t.duration)} 小时</span>` : ''}
+        ${planHas || logHas || reviewHas ? `<span title="已有任务记录"><i data-lucide="align-left"></i></span>` : ''}
+        ${people ? `<span class="tc-people" title="${esc(people)}"><i data-lucide="users"></i>${esc(people)}</span>` : ''}
       </div>
-      <div class="tc-actions">
-        <button class="tc-action-btn ${planHas}" data-task-id="${t.id}" data-field="plan">📋 计划</button>
-        <button class="tc-action-btn ${logHas}" data-task-id="${t.id}" data-field="log">📝 日志</button>
-        <button class="tc-action-btn ${reviewHas}" data-task-id="${t.id}" data-field="review">🔍 复盘</button>
+      <div class="tc-actions" aria-label="任务记录">
+        <button class="tc-action-btn ${planHas}" data-task-id="${t.id}" data-field="plan"><i data-lucide="list-checks"></i>计划</button>
+        <button class="tc-action-btn ${logHas}" data-task-id="${t.id}" data-field="log"><i data-lucide="notebook-pen"></i>日志</button>
+        <button class="tc-action-btn ${reviewHas}" data-task-id="${t.id}" data-field="review"><i data-lucide="search-check"></i>复盘</button>
       </div>
     </div>`;
 }
@@ -461,35 +409,15 @@ async function syncColumnOrder(body) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   MODAL: New / Edit Task
+   MODAL: New Task
    ═══════════════════════════════════════════════════════════════════════════ */
 
-let _originalTaskData = null;   /* cached when editing; cleared on close / new */
-
-function openTaskModal(taskData) {
+function openTaskModal(presetStatus) {
   const modal = document.getElementById('modal-task');
   const form = document.getElementById('form-task');
   form.reset();
-  document.getElementById('ft-id').value = '';
-
-  if (taskData) {
-    _originalTaskData = taskData;
-    document.getElementById('modal-task-title').textContent = '编辑任务';
-    document.getElementById('ft-id').value = taskData.id;
-    document.getElementById('ft-title').value = taskData.title || '';
-    document.getElementById('ft-description').value = taskData.description || '';
-    document.getElementById('ft-task-type').value = taskData.task_type || 'execution';
-    document.getElementById('ft-status').value = taskData.status || 'todo';
-    document.getElementById('ft-tags').value = (taskData.tags || []).join(', ');
-    document.getElementById('ft-source').value = taskData.source || '';
-    if (taskData.deadline) document.getElementById('ft-deadline').value = taskData.deadline.slice(0, 16);
-    document.getElementById('ft-duration').value = taskData.duration || '';
-    document.getElementById('ft-people').value = (taskData.people || []).join(', ');
-    document.getElementById('ft-location').value = taskData.location || '';
-  } else {
-    _originalTaskData = null;
-    document.getElementById('modal-task-title').textContent = '新建任务';
-  }
+  document.getElementById('modal-task-title').textContent = '新建任务';
+  document.getElementById('ft-status').value = presetStatus || 'todo';
   modal.showModal();
 }
 
@@ -498,9 +426,6 @@ function initTaskForm() {
     e.preventDefault();
     const btn = e.target.querySelector('button[type="submit"]');
     btn.disabled = true; btn.textContent = '保存中…';
-
-    const id = document.getElementById('ft-id').value;
-    const isEdit = !!id;
 
     const titleVal = document.getElementById('ft-title').value.trim();
     const descVal = document.getElementById('ft-description').value.trim();
@@ -513,30 +438,18 @@ function initTaskForm() {
       source: document.getElementById('ft-source').value.trim() || null,
       deadline: document.getElementById('ft-deadline').value
         ? new Date(document.getElementById('ft-deadline').value).toISOString() : null,
-      duration: document.getElementById('ft-duration').value
-        ? parseInt(document.getElementById('ft-duration').value) : null,
+      duration: durationHoursToMinutes(document.getElementById('ft-duration').value),
       people: parseCsv(document.getElementById('ft-people').value),
       location: document.getElementById('ft-location').value.trim() || null,
     };
 
     try {
-      let task;
-      if (isEdit) {
-        const patch = diffForPatch(data, _originalTaskData);
-        if (Object.keys(patch).length === 0) {
-          document.getElementById('modal-task').close();
-          toast('没有变更', 'success');
-          return;
-        }
-        task = await API.updateTask(parseInt(id), patch);
-      } else {
-        task = await API.createTask(data);
-        const ids = JSON.parse(localStorage.getItem('taskmana_task_ids') || '[]');
-        ids.push(task.id);
-        localStorage.setItem('taskmana_task_ids', JSON.stringify(ids));
-      }
+      const task = await API.createTask(data);
+      const ids = JSON.parse(localStorage.getItem('taskmana_task_ids') || '[]');
+      ids.push(task.id);
+      localStorage.setItem('taskmana_task_ids', JSON.stringify(ids));
       document.getElementById('modal-task').close();
-      toast(isEdit ? '任务已更新' : '任务已创建', 'success');
+      toast('任务已创建', 'success');
       refreshTaskList();
     } catch (err) {
       toast(err.message, 'error');
@@ -552,6 +465,7 @@ function initTaskForm() {
 async function openDetailModal(taskId) {
   const modal = document.getElementById('modal-detail');
   const body = document.getElementById('detail-body');
+  document.getElementById('detail-title').textContent = `任务 #${taskId}`;
   body.innerHTML = '<div class="detail-loading"><span class="spinner"></span></div>';
   modal.showModal();
 
@@ -566,28 +480,74 @@ async function openDetailModal(taskId) {
 
 function renderDetail(t, container) {
   const status = STATUS_LABEL[t.status] || t.status;
-  const typeIcon = TYPE_ICON[t.task_type] || '';
 
-  let html = '';
-  html += `<h3 class="detail-title">${typeIcon} ${esc(t.title || t.description)}</h3>`;
-
-  html += '<div class="detail-section"><h3>基本信息</h3><div class="detail-grid">';
-  html += kv('标题', esc(t.title || '—'));
-  html += kv('描述', esc(t.description || '—'));
-  html += kv('状态', status);
-  html += kv('类型', t.task_type);
-  html += kv('来源', esc(t.source || '—'));
-  html += kv('标签', (t.tags || []).join(', ') || '—');
-  html += kv('人员', (t.people || []).join(', ') || '—');
-  html += kv('地点', esc(t.location || '—'));
-  html += kv('截止时间', t.deadline ? new Date(t.deadline).toLocaleString('zh-CN') : '—');
-  html += kv('预计耗时', t.duration ? t.duration + ' 分钟' : '—');
-  html += kv('创建时间', t.created_at ? new Date(t.created_at).toLocaleString('zh-CN') : '—');
-  html += kv('更新时间', t.updated_at ? new Date(t.updated_at).toLocaleString('zh-CN') : '—');
-  html += '</div></div>';
-
-  html += '<div class="detail-section"><h3 class="detail-section-title">链接 <button class="btn btn-xs btn-secondary" data-action="add-link">＋ 添加</button></h3><div id="detail-links">加载中…</div></div>';
-  container.innerHTML = html;
+  container.innerHTML = `
+    <div class="detail-heading">
+      <span class="detail-heading-icon" aria-hidden="true"><i data-lucide="credit-card"></i></span>
+      <div>
+        <h3 class="detail-title">${esc(t.title)}</h3>
+        <p>位于列表 <strong>${esc(status)}</strong></p>
+      </div>
+    </div>
+    <div class="detail-layout">
+      <form id="detail-edit-form" class="detail-main detail-edit-form" autocomplete="off">
+        <section class="detail-block">
+          <h3><i data-lucide="pencil-line"></i>任务内容</h3>
+          <div class="detail-form-grid">
+            <label class="detail-field detail-field-wide">标题 <span class="req">*</span>
+              <input id="de-title" type="text" required value="${esc(t.title)}">
+            </label>
+            <label class="detail-field detail-field-wide">描述
+              <textarea id="de-description" rows="4" placeholder="添加更详细的任务描述…">${esc(t.description || '')}</textarea>
+            </label>
+            <label class="detail-field">类型
+              <select id="de-task-type">
+                <option value="execution"${t.task_type === 'execution' ? ' selected' : ''}>🔨 执行</option>
+                <option value="communication"${t.task_type === 'communication' ? ' selected' : ''}>💬 沟通</option>
+                <option value="composite"${t.task_type === 'composite' ? ' selected' : ''}>📦 复合</option>
+              </select>
+            </label>
+            <label class="detail-field">状态
+              <select id="de-status">
+                ${Object.entries(STATUS_LABEL).map(([value, label]) => `<option value="${value}"${value === t.status ? ' selected' : ''}>${label}</option>`).join('')}
+              </select>
+            </label>
+            <label class="detail-field">标签
+              <input id="de-tags" type="text" value="${esc((t.tags || []).join(', '))}" placeholder="逗号分隔">
+            </label>
+            <label class="detail-field">来源
+              <input id="de-source" type="text" value="${esc(t.source || '')}" placeholder="任务来源">
+            </label>
+            <label class="detail-field">截止时间
+              <input id="de-deadline" type="datetime-local" value="${t.deadline ? esc(t.deadline.slice(0, 16)) : ''}">
+            </label>
+            <label class="detail-field">预计耗时（小时）
+              <input id="de-duration" type="number" min="0" step="0.25" value="${t.duration != null ? formatDurationHours(t.duration) : ''}" placeholder="1">
+            </label>
+            <label class="detail-field">人员
+              <input id="de-people" type="text" value="${esc((t.people || []).join(', '))}" placeholder="逗号分隔">
+            </label>
+            <label class="detail-field">地点
+              <input id="de-location" type="text" value="${esc(t.location || '')}" placeholder="会议室/远程">
+            </label>
+          </div>
+        </section>
+        <section class="detail-block">
+          <h3 class="detail-section-title"><span><i data-lucide="git-branch"></i>任务关系</span><button type="button" class="btn btn-xs btn-secondary" data-action="add-link"><i data-lucide="plus"></i>添加</button></h3>
+          <div id="detail-links">加载中…</div>
+        </section>
+      </form>
+      <aside class="detail-sidebar" aria-label="卡片操作">
+        <button type="submit" form="detail-edit-form" class="btn btn-primary detail-save"><i data-lucide="save"></i>保存更改</button>
+        <h3>文档</h3>
+        <button type="button" class="detail-side-action" data-action="markdown" data-field="plan"><i data-lucide="list-checks"></i>计划</button>
+        <button type="button" class="detail-side-action" data-action="markdown" data-field="log"><i data-lucide="notebook-pen"></i>日志</button>
+        <button type="button" class="detail-side-action" data-action="markdown" data-field="review"><i data-lucide="search-check"></i>复盘</button>
+        <h3>操作</h3>
+        <button type="button" class="detail-side-action danger" data-action="delete"><i data-lucide="trash-2"></i>删除</button>
+      </aside>
+    </div>`;
+  refreshIcons(container);
   loadDetailLinks(t.id);
 }
 
@@ -611,7 +571,7 @@ async function loadDetailLinks(taskId) {
       html += `<span>${label} ${dir} </span>`;
       html += `<a href="#" class="clickable" data-task-id="${otherId}">#${otherId}</a>`;
       if (lnk.note) html += ` <span class="detail-rel-note">— ${esc(lnk.note)}</span>`;
-      html += ` <button class="btn btn-sm btn-danger detail-rel-delete" data-delete-link="${lnk.id}">删除</button>`;
+      html += ` <button type="button" class="btn btn-sm btn-danger detail-rel-delete" data-delete-link="${lnk.id}">删除</button>`;
       html += `</div>`;
     }
     container.innerHTML = html;
@@ -632,37 +592,39 @@ async function loadDetailLinks(taskId) {
 function bindDetailActions(t) {
   const container = document.getElementById('detail-body');
 
-  /* Inject delete button into modal header */
-  const modalHeader = document.querySelector('#modal-detail .modal-header');
-  const existingDelBtn = modalHeader.querySelector('.modal-delete-btn');
-  if (existingDelBtn) existingDelBtn.remove();
-  const delBtn = document.createElement('button');
-  delBtn.className = 'btn btn-xs btn-danger modal-delete-btn';
-  delBtn.textContent = '🗑 删除';
-  delBtn.addEventListener('click', async () => {
-    if (!confirm('确定要删除此任务及其所有链接？')) return;
+  document.getElementById('detail-edit-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = container.querySelector('.detail-save');
+    const title = document.getElementById('de-title').value.trim();
+    if (!title) return;
+    const data = {
+      title,
+      description: document.getElementById('de-description').value.trim() || null,
+      task_type: document.getElementById('de-task-type').value,
+      status: document.getElementById('de-status').value,
+      tags: parseCsv(document.getElementById('de-tags').value),
+      source: document.getElementById('de-source').value.trim() || null,
+      deadline: document.getElementById('de-deadline').value
+        ? new Date(document.getElementById('de-deadline').value).toISOString() : null,
+      duration: durationHoursToMinutes(document.getElementById('de-duration').value),
+      people: parseCsv(document.getElementById('de-people').value),
+      location: document.getElementById('de-location').value.trim() || null,
+    };
+    button.disabled = true;
+    button.textContent = '保存中…';
     try {
-      await API.deleteTask(t.id);
-      const ids = JSON.parse(localStorage.getItem('taskmana_task_ids') || '[]');
-      localStorage.setItem('taskmana_task_ids', JSON.stringify(ids.filter(x => x !== t.id)));
-      toast('任务已删除', 'success');
-      document.getElementById('modal-detail').close();
+      const updated = await API.updateTask(t.id, data);
+      toast('任务已更新', 'success');
+      renderDetail(updated, container);
+      bindDetailActions(updated);
       refreshTaskList();
-    } catch (err) { toast(err.message, 'error'); }
-  });
-  const closeBtn = modalHeader.querySelector('.btn-close');
-  closeBtn.parentNode.insertBefore(delBtn, closeBtn);
-
-  let html = '<div class="detail-actions">';
-
-  for (const ns of ['todo', 'in_progress', 'blocked', 'done', 'paused', 'cancelled']) {
-    if (ns !== t.status) {
-      html += `<button class="status-pill" data-action="set-status" data-new-status="${ns}">→ ${STATUS_LABEL[ns]}</button>`;
+    } catch (err) {
+      toast(err.message, 'error');
+      button.disabled = false;
+      button.innerHTML = '<i data-lucide="save"></i>保存更改';
+      refreshIcons(button);
     }
-  }
-  html += `<button class="btn btn-sm btn-secondary" data-action="edit">✏️ 编辑</button>`;
-  html += '</div>';
-  container.insertAdjacentHTML('beforeend', html);
+  });
 
   container.querySelectorAll('[data-action]').forEach(btn => {
     btn.addEventListener('click', async () => {
@@ -672,9 +634,8 @@ function bindDetailActions(t) {
         toast(`状态已更新为「${STATUS_LABEL[btn.dataset.newStatus]}」`, 'success');
         document.getElementById('modal-detail').close();
         refreshTaskList();
-      } else if (action === 'edit') {
-        document.getElementById('modal-detail').close();
-        openTaskModal(t);
+      } else if (action === 'markdown') {
+        openMdEditorForTask(t.id, btn.dataset.field);
       } else if (action === 'add-link') {
         showInlineLinkForm(t, btn);
       } else if (action === 'delete') {
@@ -690,6 +651,7 @@ function bindDetailActions(t) {
       }
     });
   });
+
 }
 
 function showInlineLinkForm(t, triggerBtn) {
@@ -708,8 +670,8 @@ function showInlineLinkForm(t, triggerBtn) {
         <option value="contains">📦 包含</option>
         <option value="derives">🌱 派生</option>
       </select>
-      <button class="btn btn-xs btn-primary" id="il-submit">确认</button>
-      <button class="btn btn-xs btn-secondary" id="il-cancel">取消</button>
+      <button type="button" class="btn btn-xs btn-primary" id="il-submit">确认</button>
+      <button type="button" class="btn btn-xs btn-secondary" id="il-cancel">取消</button>
     </div>
   `;
   linksDiv.appendChild(form);
@@ -1488,15 +1450,21 @@ async function openMdEditorForTask(taskId, field) {
     }
 
     container.innerHTML = '';
+    const isDarkTheme = document.documentElement.dataset.theme === 'dark';
 
     _mdEditorInstance = new Vditor('md-editor-container', {
       mode: 'wysiwyg',
+      theme: isDarkTheme ? 'dark' : 'classic',
       height: '100%',
       minHeight: 0,
       value: content || '',
       placeholder: '请输入内容…',
       cache: { enable: false },
       counter: { enable: true, type: 'text' },
+      after: () => _mdEditorInstance?.setTheme(
+        isDarkTheme ? 'dark' : 'classic',
+        isDarkTheme ? 'dark' : 'light',
+      ),
       upload: {
         url: '/api/images',
         fieldName: 'file',
@@ -1540,7 +1508,9 @@ async function _saveMdEditor() {
   } catch (err) {
     toast(err.message, 'error');
   } finally {
-    btn.disabled = false; btn.textContent = '💾 保存';
+    btn.disabled = false;
+    btn.innerHTML = '<i data-lucide="save"></i>保存';
+    refreshIcons(btn);
   }
 }
 
@@ -1566,47 +1536,17 @@ function esc(str) {
   return d.innerHTML;
 }
 
-function kv(label, value) {
-  return `<div class="dg-label">${label}</div><div class="dg-value">${value}</div>`;
-}
-
 function parseCsv(raw) {
   if (!raw) return [];
   return raw.split(/[,，]/).map(s => s.trim()).filter(Boolean);
 }
 
-function arraysEqual(a, b) {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  if (a.length !== b.length) return false;
-  return a.every((v, i) => v === b[i]);
+function formatDurationHours(minutes) {
+  return Number((minutes / 60).toFixed(2));
 }
 
-/**
- * Compare form data against the original task and return only changed fields.
- * - scalar strings / numbers: strict equality
- * - arrays (tags, people): element-by-element
- * - deadline: compare date portion (YYYY-MM-DDTHH:MM) because the form input
- *   is datetime-local; original may carry seconds / timezone.
- */
-function diffForPatch(formData, original) {
-  const patch = {};
-  for (const [k, v] of Object.entries(formData)) {
-    if (v === null || v === undefined) continue;
-    const orig = original[k];
-
-    if (k === 'deadline') {
-      // compare first 16 chars — the precision of the <input type="datetime-local">
-      const newDate = v ? v.slice(0, 16) : null;
-      const oldDate = orig ? orig.slice(0, 16) : null;
-      if (newDate !== oldDate) patch[k] = v;
-    } else if (Array.isArray(v)) {
-      if (!arraysEqual(v, orig || [])) patch[k] = v;
-    } else {
-      if (v !== (orig ?? null)) patch[k] = v;
-    }
-  }
-  return patch;
+function durationHoursToMinutes(hours) {
+  return hours === '' ? null : Math.round(Number(hours) * 60);
 }
 
 function toast(message, type) {
