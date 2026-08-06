@@ -41,6 +41,9 @@ from service import (
     read_link,
     update_link,
     delete_link,
+    move_task_in_wbs,
+    graph_diagnostics,
+    DomainError,
     list_audit_logs,
     read_audit_log,
 )
@@ -98,6 +101,7 @@ class TaskCreate(BaseModel):
     tags: list[str] = []
     source: str | None = None
     status: TaskStatus = TaskStatus.TODO
+    planned_start: datetime | None = None
     deadline: datetime | None = None
     duration: int | None = None
     people: list[str] = []
@@ -106,6 +110,7 @@ class TaskCreate(BaseModel):
     log: str | None = None
     review: str | None = None
     position: int | None = None
+    wbs_position: int = 0
 
 
 class TaskUpdate(BaseModel):
@@ -115,6 +120,7 @@ class TaskUpdate(BaseModel):
     tags: list[str] | None = None
     source: str | None = None
     status: TaskStatus | None = None
+    planned_start: datetime | None = None
     deadline: datetime | None = None
     duration: int | None = None
     people: list[str] | None = None
@@ -123,6 +129,12 @@ class TaskUpdate(BaseModel):
     log: str | None = None
     review: str | None = None
     position: int | None = None
+    wbs_position: int | None = None
+
+
+class WBSMove(BaseModel):
+    parent_task_id: int | None = None
+    position: int = 0
 
 
 class LinkCreate(BaseModel):
@@ -218,7 +230,10 @@ def api_create_task(
     session: Session = Depends(get_session),
 ):
     """POST — create a new task."""
-    task = create_task(session, **body.model_dump())
+    try:
+        task = create_task(session, **body.model_dump())
+    except DomainError as error:
+        raise HTTPException(409, str(error)) from error
     return _task_dict(task)
 
 
@@ -231,7 +246,7 @@ def api_update_task(
 ):
     """PATCH — update mutable fields on a task."""
     nullable_fields = {
-        "description", "source", "deadline", "duration", "location",
+        "description", "source", "planned_start", "deadline", "duration", "location",
         "plan", "log", "review",
     }
     fields = {
@@ -241,10 +256,84 @@ def api_update_task(
     }
     if not fields:
         raise HTTPException(400, "No fields to update")
-    task = update_task(session, task_id, **fields)
+    try:
+        task = update_task(session, task_id, **fields)
+    except DomainError as error:
+        raise HTTPException(409, str(error)) from error
     if task is None:
         raise HTTPException(404, "Task not found")
     return _task_dict(task)
+
+
+@app.patch("/tasks/{task_id}/wbs")
+def api_move_task_in_wbs(
+    task_id: int,
+    body: WBSMove,
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """PATCH — atomically move and reorder a task in the WBS tree."""
+    try:
+        task = move_task_in_wbs(session, task_id, body.parent_task_id, body.position)
+    except DomainError as error:
+        detail = str(error)
+        status = 404 if "not found" in detail else 409
+        raise HTTPException(status, detail) from error
+    return _task_dict(task)
+
+
+def _gantt_payload(session: Session) -> dict:
+    tasks = list_tasks(session)
+    links = list_links(session)
+    contains = [link for link in links if link.link_type == LinkType.CONTAINS]
+    blocks = [link for link in links if link.link_type == LinkType.BLOCKS]
+    parent_by_child: dict[int, int] = {}
+    children_by_parent: dict[int | None, list[Task]] = {}
+    for link in sorted(contains, key=lambda item: item.id):
+        parent_by_child.setdefault(link.to_task_id, link.from_task_id)
+    for task in tasks:
+        parent_id = parent_by_child.get(task.id)
+        children_by_parent.setdefault(parent_id, []).append(task)
+    for children in children_by_parent.values():
+        children.sort(key=lambda task: (task.wbs_position, task.id))
+
+    ordered: list[dict] = []
+    visited: set[int] = set()
+
+    def append_branch(task: Task, prefix: str) -> None:
+        if task.id in visited:
+            return
+        visited.add(task.id)
+        item = _task_dict(task)
+        item["parent_task_id"] = parent_by_child.get(task.id)
+        item["wbs"] = prefix
+        item["has_children"] = bool(children_by_parent.get(task.id))
+        ordered.append(item)
+        for index, child in enumerate(children_by_parent.get(task.id, []), start=1):
+            append_branch(child, f"{prefix}.{index}")
+
+    for index, root in enumerate(children_by_parent.get(None, []), start=1):
+        append_branch(root, str(index))
+    for task in sorted(tasks, key=lambda item: (item.wbs_position, item.id)):
+        if task.id not in visited:
+            append_branch(task, str(len(ordered) + 1))
+
+    diagnostics = graph_diagnostics(session)
+    return {
+        "tasks": ordered,
+        "links": [_link_dict(link) for link in blocks],
+        "diagnostics": diagnostics,
+        "read_only": bool(diagnostics),
+    }
+
+
+@app.get("/gantt")
+def api_get_gantt(
+    current_user: User = Depends(get_current_user),
+    session: Session = Depends(get_session),
+):
+    """GET — return canonical WBS tasks, schedules, dependencies, and diagnostics."""
+    return _gantt_payload(session)
 
 
 @app.delete("/tasks/{task_id}")
@@ -353,7 +442,7 @@ def api_create_link(
     """POST — create a link between two tasks."""
     link, err = create_link(session, **body.model_dump())
     if err:
-        status = 409 if "already exists" in err or "Cannot" in err else 404
+        status = 404 if "not found" in err else 409
         raise HTTPException(status, err)
     return _link_dict(link)
 

@@ -17,6 +17,9 @@ const LINK_LABEL = { contains: '包含', blocks: '阻塞', derives: '派生' };
 const CARD_DELAY_STEPS = 8;
 let latestTasks = [];
 let taskSearchQuery = '';
+let activeView = localStorage.getItem('taskmana_view') || 'board';
+let cyInstance = null;
+let connectModeActive = false;
 
 /* ═══════════════════════════════════════════════════════════════════════════
    INIT
@@ -108,9 +111,10 @@ function showApp(user) {
     initModals();
     initBoardChrome();
     initTaskForm();
+    initViewSwitcher();
   }
   refreshIcons(document.getElementById('app-root'));
-  refreshTaskList();
+  switchView(activeView);
 }
 
 /* ── Theme Toggle ─────────────────────────────────────────────────────── */
@@ -139,6 +143,7 @@ function initTheme() {
       next === 'dark' ? 'dark' : 'classic',
       next === 'dark' ? 'dark' : 'light',
     );
+    TaskManaGantt?.rerender();
   });
 
 }
@@ -163,8 +168,44 @@ function initBoardChrome() {
   const search = document.getElementById('board-search');
   search.addEventListener('input', () => {
     taskSearchQuery = search.value.trim().toLocaleLowerCase('zh-CN');
-    renderTaskList(document.getElementById('app-main'), latestTasks);
+    if (activeView === 'board') renderTaskList(document.getElementById('app-main'), latestTasks);
   });
+}
+
+function initViewSwitcher() {
+  document.querySelectorAll('[data-view]').forEach(button => {
+    button.addEventListener('click', () => switchView(button.dataset.view));
+  });
+}
+
+async function switchView(view) {
+  const allowed = new Set(['board', 'gantt', 'graph']);
+  activeView = allowed.has(view) ? view : 'board';
+  localStorage.setItem('taskmana_view', activeView);
+  document.querySelectorAll('[data-view]').forEach(button => {
+    button.classList.toggle('active', button.dataset.view === activeView);
+  });
+  const main = document.getElementById('app-main');
+  if (cyInstance) { cyInstance.destroy(); cyInstance = null; }
+  TaskManaGantt?.destroy();
+  if (activeView === 'gantt') {
+    await TaskManaGantt.render(main);
+  } else if (activeView === 'graph') {
+    main.innerHTML = `
+      <section id="graph-container" class="graph-container">
+        <div id="graph-cy"></div><div id="graph-legend"></div>
+      </section>`;
+    await renderGraph();
+  } else {
+    await refreshTaskList();
+  }
+  refreshIcons(main);
+}
+
+function refreshActiveView() {
+  if (activeView === 'gantt') return TaskManaGantt.reload();
+  if (activeView === 'graph') return renderGraph();
+  return refreshTaskList();
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -416,6 +457,9 @@ function openTaskModal(presetStatus) {
   form.reset();
   document.getElementById('modal-task-title').textContent = '新建任务';
   document.getElementById('ft-status').value = presetStatus || 'todo';
+  const parent = document.getElementById('ft-parent');
+  parent.innerHTML = '<option value="">根级任务</option>' + latestTasks
+    .map(task => `<option value="${task.id}">${esc(task.title)}</option>`).join('');
   modal.showModal();
 }
 
@@ -434,6 +478,8 @@ function initTaskForm() {
       status: document.getElementById('ft-status').value,
       tags: parseCsv(document.getElementById('ft-tags').value),
       source: document.getElementById('ft-source').value.trim() || null,
+      planned_start: document.getElementById('ft-planned-start').value
+        ? new Date(document.getElementById('ft-planned-start').value).toISOString() : null,
       deadline: document.getElementById('ft-deadline').value
         ? new Date(document.getElementById('ft-deadline').value).toISOString() : null,
       duration: durationHoursToMinutes(document.getElementById('ft-duration').value),
@@ -443,12 +489,14 @@ function initTaskForm() {
 
     try {
       const task = await API.createTask(data);
+      const parentId = parseInt(document.getElementById('ft-parent').value);
+      if (parentId) await API.moveTaskInWbs(task.id, { parent_task_id: parentId, position: 999999 });
       const ids = JSON.parse(localStorage.getItem('taskmana_task_ids') || '[]');
       ids.push(task.id);
       localStorage.setItem('taskmana_task_ids', JSON.stringify(ids));
       document.getElementById('modal-task').close();
       toast('任务已创建', 'success');
-      refreshTaskList();
+      refreshActiveView();
     } catch (err) {
       toast(err.message, 'error');
     } finally {
@@ -518,6 +566,9 @@ function renderDetail(t, container) {
             </label>
             <label class="detail-field">截止时间
               <input id="de-deadline" type="datetime-local" value="${t.deadline ? esc(t.deadline.slice(0, 16)) : ''}">
+            </label>
+            <label class="detail-field">计划开始
+              <input id="de-planned-start" type="datetime-local" value="${t.planned_start ? esc(t.planned_start.slice(0, 16)) : ''}">
             </label>
             <label class="detail-field">预计耗时（小时）
               <input id="de-duration" type="number" min="0" step="0.25" value="${t.duration != null ? formatDurationHours(t.duration) : ''}" placeholder="1">
@@ -602,6 +653,8 @@ function bindDetailActions(t) {
       status: document.getElementById('de-status').value,
       tags: parseCsv(document.getElementById('de-tags').value),
       source: document.getElementById('de-source').value.trim() || null,
+      planned_start: document.getElementById('de-planned-start').value
+        ? new Date(document.getElementById('de-planned-start').value).toISOString() : null,
       deadline: document.getElementById('de-deadline').value
         ? new Date(document.getElementById('de-deadline').value).toISOString() : null,
       duration: durationHoursToMinutes(document.getElementById('de-duration').value),
@@ -615,7 +668,7 @@ function bindDetailActions(t) {
       toast('任务已更新', 'success');
       renderDetail(updated, container);
       bindDetailActions(updated);
-      refreshTaskList();
+      refreshActiveView();
     } catch (err) {
       toast(err.message, 'error');
       button.disabled = false;
@@ -631,7 +684,7 @@ function bindDetailActions(t) {
         await API.updateTask(t.id, { status: btn.dataset.newStatus });
         toast(`状态已更新为「${STATUS_LABEL[btn.dataset.newStatus]}」`, 'success');
         document.getElementById('modal-detail').close();
-        refreshTaskList();
+        refreshActiveView();
       } else if (action === 'markdown') {
         openMdEditorForTask(t.id, btn.dataset.field);
       } else if (action === 'add-link') {
@@ -644,7 +697,7 @@ function bindDetailActions(t) {
           localStorage.setItem('taskmana_task_ids', JSON.stringify(ids.filter(x => x !== t.id)));
           toast('任务已删除', 'success');
           document.getElementById('modal-detail').close();
-          refreshTaskList();
+          refreshActiveView();
         } catch (err) { toast(err.message, 'error'); }
       }
     });
@@ -1502,7 +1555,7 @@ async function _saveMdEditor() {
     await API.updateTask(_mdTaskId, { [_mdField]: newContent });
     document.getElementById('modal-md').close();
     toast(`${MD_FIELD_LABELS[_mdField]} 已保存`, 'success');
-    refreshTaskList();
+    refreshActiveView();
   } catch (err) {
     toast(err.message, 'error');
   } finally {

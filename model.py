@@ -54,8 +54,10 @@ class Task(SQLModel, table=True):
     position: int = Field(default=0, index=True)
 
     # ── Time ──
+    planned_start: Optional[datetime] = Field(default=None)
     deadline: Optional[datetime] = Field(default=None)
     duration: Optional[int] = Field(default=None, ge=0)  # minutes
+    wbs_position: int = Field(default=0, index=True)
 
     # ── People & Location ──
     people: List[str] = Field(default= [],sa_type=JSON)

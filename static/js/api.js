@@ -87,8 +87,14 @@ const API = (() => {
     updateTask(id, data) {
       return _req('PATCH', `tasks/${id}`, data);
     },
+    moveTaskInWbs(id, data) {
+      return _req('PATCH', `tasks/${id}/wbs`, data);
+    },
     deleteTask(id) {
       return _req('DELETE', `tasks/${id}`);
+    },
+    getGantt() {
+      return _req('GET', 'gantt');
     },
 
     /* ── Link CRUD ── */

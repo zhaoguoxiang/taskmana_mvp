@@ -4,7 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TaskMana — 任务图管理系统</title>
-<link rel="stylesheet" href="/static/css/style.css?v=20260806-7">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/css/style.css?v=20260806-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/dhtmlx-gantt@9.0.14/codebase/dhtmlxgantt.css">
 <!-- Vditor Markdown Editor -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vditor/dist/index.css">
 </head>
@@ -38,6 +40,11 @@
 <!-- ═══ Global navigation ═══ -->
 <header class="app-header">
   <h1 class="app-logo"><span class="app-logo-mark" aria-hidden="true"><i data-lucide="columns-3"></i></span><span>TaskMana</span></h1>
+  <nav class="view-switcher" aria-label="任务视图">
+    <button class="view-tab active" type="button" data-view="board"><i data-lucide="columns-3"></i><span>看板</span></button>
+    <button class="view-tab" type="button" data-view="gantt"><i data-lucide="gantt-chart"></i><span>甘特</span></button>
+    <button class="view-tab" type="button" data-view="graph"><i data-lucide="git-fork"></i><span>图谱</span></button>
+  </nav>
   <label class="global-search" for="board-search">
     <i data-lucide="search" aria-hidden="true"></i>
     <input id="board-search" type="search" placeholder="搜索" autocomplete="off" aria-label="搜索任务">
@@ -105,12 +112,23 @@
 
       <div class="form-row">
         <div class="form-col">
-          <label>截止时间</label>
+          <label>计划开始</label>
+          <input type="datetime-local" id="ft-planned-start">
+        </div>
+        <div class="form-col">
+          <label>计划完成</label>
           <input type="datetime-local" id="ft-deadline">
         </div>
+      </div>
+
+      <div class="form-row">
         <div class="form-col">
           <label>预计耗时（小时）</label>
           <input type="number" id="ft-duration" min="0" step="0.25" placeholder="1">
+        </div>
+        <div class="form-col">
+          <label>WBS 父任务</label>
+          <select id="ft-parent"><option value="">根级任务</option></select>
         </div>
       </div>
 
@@ -171,7 +189,10 @@
 <!-- ═══ Scripts ═══ -->
 <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/vditor/dist/index.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/cytoscape@3.31.2/dist/cytoscape.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dhtmlx-gantt@9.0.14/codebase/dhtmlxgantt.js"></script>
 <script src="/static/js/api.js?v=20260806-6"></script>
-<script src="/static/js/app.js?v=20260806-8"></script>
+<script src="/static/js/gantt.js?v=20260806-1"></script>
+<script src="/static/js/app.js?v=20260806-9"></script>
 </body>
 </html>

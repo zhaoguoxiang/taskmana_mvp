@@ -8,6 +8,9 @@ TaskMana 是一个基于任务图的轻量任务管理 MVP。任务是节点，�
 
 - 任务 CRUD：创建、查看、编辑、删除任务
 - Trello 风格任务看板：按 `todo`、`in_progress`、`blocked`、`done`、`paused`、`cancelled` 分组展示
+- 交互式甘特图：WBS 树、日/周/月时间轴、任务条拖拽和依赖连线
+- WBS：使用严格单父、无环的 `contains` 层级，父任务日期由子任务自动汇总
+- 任务依赖：`blocks` 表示完成到开始依赖，冲突时自动顺延后续任务链
 - 拖拽改状态：在看板列之间拖动任务卡片即可更新状态
 - 卡片详情：使用主内容与操作侧栏维护描述、字段、状态和任务关系
 - 计划 / 日志 / 复盘：每个任务支持 Markdown 内容编辑
@@ -190,7 +193,14 @@ echo "your-secret-key" | docker secret create taskmana_secret_key -
 | `GET` | `/tasks/{task_id}` | 获取单个任务 |
 | `POST` | `/tasks` | 创建任务 |
 | `PATCH` | `/tasks/{task_id}` | 更新任务 |
+| `PATCH` | `/tasks/{task_id}/wbs` | 原子移动任务父级及同级顺序 |
 | `DELETE` | `/tasks/{task_id}` | 删除任务及相关链接 |
+
+### 甘特
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/gantt` | 获取规范 WBS 顺序、计划日期、`blocks` 依赖和历史关系诊断 |
 
 ### 链接
 
@@ -228,8 +238,10 @@ echo "your-secret-key" | docker secret create taskmana_secret_key -
 - `status`：任务状态，取值为 `todo`、`in_progress`、`blocked`、`done`、`cancelled`、`paused`
 - `tags`：标签列表
 - `source`：任务来源
+- `planned_start`：计划开始时间；与 `deadline` 同时存在时绘制甘特任务条
 - `deadline`：截止时间
 - `duration`：预计耗时，单位为分钟
+- `wbs_position`：任务在同一 WBS 父级下的顺序
 - `people`：相关人员列表
 - `location`：地点
 - `plan`：计划内容
@@ -253,6 +265,10 @@ echo "your-secret-key" | docker secret create taskmana_secret_key -
 - 起点和终点任务必须存在
 - 不允许任务链接到自身
 - 不允许创建重复的同类型链接
+- `contains` 中每个任务最多一个父任务，且不允许形成环
+- `blocks` 不允许形成依赖环；若后续任务开始过早，会保持跨度并自动顺延
+
+没有完整 `planned_start` 和 `deadline` 的任务会保留在 WBS 列表中，但标记为未排程，不会自动生成日期。复合/父任务的计划范围由所有直接子任务汇总，存在未排程子任务时父任务也保持未排程。
 
 ## 项目结构
 
@@ -278,6 +294,7 @@ echo "your-secret-key" | docker secret create taskmana_secret_key -
     ├── css/style.css      # 前端样式
     ├── js/api.js          # 前端 API 客户端
     ├── js/app.js          # Trello 风格看板 SPA 交互逻辑
+    ├── js/gantt.js        # DHTMLX Gantt Community 适配与编辑同步
     └── uploads/           # 图片上传目录
 ```
 

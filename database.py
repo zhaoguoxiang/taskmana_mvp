@@ -57,6 +57,11 @@ def init_db(db_path: str | Path | None = None):
         if "position" not in column_names:
             connection.execute(text("ALTER TABLE task ADD COLUMN position INTEGER NOT NULL DEFAULT 0"))
             connection.execute(text("CREATE INDEX IF NOT EXISTS ix_task_position ON task (position)"))
+        if "planned_start" not in column_names:
+            connection.execute(text("ALTER TABLE task ADD COLUMN planned_start DATETIME"))
+        if "wbs_position" not in column_names:
+            connection.execute(text("ALTER TABLE task ADD COLUMN wbs_position INTEGER NOT NULL DEFAULT 0"))
+        connection.execute(text("CREATE INDEX IF NOT EXISTS ix_task_wbs_position ON task (wbs_position)"))
 
     # Register audit event listeners (after tables are created).
     import audit  # noqa: F401

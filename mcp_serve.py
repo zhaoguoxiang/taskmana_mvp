@@ -184,6 +184,7 @@ def mcp_create_task(
     tags: list[str] | None = None,
     source: str | None = None,
     status: str = "todo",
+    planned_start: str | None = None,
     deadline: str | None = None,
     duration: int | None = None,
     people: list[str] | None = None,
@@ -196,13 +197,14 @@ def mcp_create_task(
 
     `task_type` one of: execution, communication, composite (default: execution).
     `status` one of: todo, in_progress, blocked, done, cancelled, paused (default: todo).
-    `deadline` as ISO-8601 string, e.g. "2026-07-10T18:00:00".
+    `planned_start` and `deadline` as ISO-8601 strings.
     `duration` in minutes.
     """
     _require_user()
     session = next(_db_session())
     try:
         from datetime import datetime
+        parsed_start = datetime.fromisoformat(planned_start) if planned_start else None
         parsed_deadline = None
         if deadline:
             parsed_deadline = datetime.fromisoformat(deadline)
@@ -215,6 +217,7 @@ def mcp_create_task(
             tags=tags or [],
             source=source,
             status=TaskStatus(status),
+            planned_start=parsed_start,
             deadline=parsed_deadline,
             duration=duration,
             people=people or [],
@@ -240,6 +243,7 @@ def mcp_update_task(
     tags: list[str] | None = None,
     source: str | None = None,
     status: str | None = None,
+    planned_start: str | None = None,
     deadline: str | None = None,
     duration: int | None = None,
     people: list[str] | None = None,
@@ -252,7 +256,7 @@ def mcp_update_task(
 
     `task_type` one of: execution, communication, composite.
     `status` one of: todo, in_progress, blocked, done, cancelled, paused.
-    `deadline` as ISO-8601 string.
+    `planned_start` and `deadline` as ISO-8601 strings.
     `duration` in minutes.
     """
     _require_user()
@@ -271,6 +275,9 @@ def mcp_update_task(
             fields["source"] = source
         if status is not None:
             fields["status"] = TaskStatus(status)
+        if planned_start is not None:
+            from datetime import datetime
+            fields["planned_start"] = datetime.fromisoformat(planned_start)
         if deadline is not None:
             from datetime import datetime
             fields["deadline"] = datetime.fromisoformat(deadline)

@@ -16,7 +16,7 @@ description: >-
 ## Concepts
 
 TaskMana models work as a **directed graph**: tasks are **nodes**, relationships are **edges**.  
-Every task lives in a Kanban board organized by status, and the graph view reveals dependencies.
+Every task can be managed in the Kanban, WBS Gantt, and graph views.
 
 ### Task
 
@@ -31,8 +31,10 @@ A task is the fundamental unit of work.  Key fields:
 | `status` | enum | Kanban column: `todo`, `in_progress`, `blocked`, `done`, `cancelled`, `paused` |
 | `tags` | list[str] | Free-form labels, e.g. `["urgent", "backend"]` |
 | `source` | str | Where the task originated (meeting, email, ticket ref, etc.) |
+| `planned_start` | datetime | ISO-8601 planned start. A task is scheduled only when this and `deadline` are present. |
 | `deadline` | datetime | ISO-8601 string, e.g. `"2026-07-10T18:00:00"` |
 | `duration` | int | Estimated minutes |
+| `wbs_position` | int | Sibling order in the WBS tree |
 | `people` | list[str] | Names of people involved |
 | `location` | str | Physical or virtual place |
 | `plan` | str | Markdown plan content |
@@ -57,7 +59,9 @@ A directed edge between two tasks.  Three link types model different semantics:
 | `link_type` | str | `contains`, `blocks`, or `derives` |
 | `note` | str | Optional annotation |
 
-**Constraints:**  self-loops are rejected; duplicate links (same from/to/type) are rejected; both tasks must exist.
+**Constraints:** self-loops and duplicate links are rejected; both tasks must exist. `contains` is a strict single-parent acyclic WBS tree. `blocks` is an acyclic finish-to-start dependency graph. Schedule conflicts shift fully scheduled successors forward while preserving their elapsed span.
+
+Tasks missing either `planned_start` or `deadline` remain unscheduled. Parent task dates are derived from their children and cannot be edited directly while children exist.
 
 ### Audit Log
 
@@ -96,6 +100,7 @@ All tools require JWT Bearer authentication.  If a tool returns an `error` key, 
 | `source` | str | No | `None` | Origin reference |
 | `status` | str | No | `"todo"` | `todo` / `in_progress` / `blocked` / `done` / `cancelled` / `paused` |
 | `deadline` | str | No | `None` | ISO-8601, e.g. `"2026-07-10T18:00:00"` |
+| `planned_start` | str | No | `None` | ISO-8601 planned start |
 | `duration` | int | No | `None` | Minutes |
 | `people` | list[str] | No | `[]` | Names |
 | `location` | str | No | `None` | Place |
@@ -175,6 +180,8 @@ mcp_create_link(from_task_id=blocker_id, to_task_id=blocked_id, link_type="block
 ```
 When the blocker is resolved: `mcp_update_task(task_id=blocker_id, status="done")` then `mcp_update_task(task_id=blocked_id, status="todo")`.
 
+If both tasks are scheduled and the blocked task starts before the blocker finishes, TaskMana automatically shifts the blocked task and its scheduled successor chain.
+
 ### 5. Explore what's blocking a task
 ```
 mcp_get_related_tasks(task_id) → inspect incoming links with link_type="blocks"
@@ -202,6 +209,7 @@ mcp_list_tasks → group by status field → report: "3 todo, 2 in_progress, 1 b
 - **Titles are actions.**  Prefer `"Draft Q3 roadmap"` over `"Q3 roadmap"`.
 - **Use `blocks` judiciously.**  Only mark true hard dependencies where work literally cannot proceed.  Over-blocking creates a fragile graph.
 - **`contains` for decomposition.**  Break large tasks into sub-tasks linked with `contains`.  The parent should be `composite` type.
+- **Schedule with both endpoints.** Set `planned_start` and `deadline` together for a task to appear as a Gantt bar; omit either to leave it unscheduled.
 - **`derives` for traceability.**  When a meeting or discussion spawns a new task, link the source task (often `communication` type) to the derived task.
 - **Check before linking.**  Use `mcp_get_task` to verify both tasks exist before calling `mcp_create_link`.
 - **Delete is irreversible.**  `mcp_delete_task` cascades to all links; there is no undo (only audit log for forensic recovery).
