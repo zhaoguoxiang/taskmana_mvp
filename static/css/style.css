@@ -1256,7 +1256,6 @@ form select,
   --radius-md: 8px;
   --radius-lg: 12px;
   --header-h: 48px;
-  --toolbar-h: 56px;
   --kanban-col-w: 272px;
   --bg: var(--color-bg-board);
   --surface: var(--color-surface);
@@ -1385,25 +1384,8 @@ svg.lucide { width: 16px; height: 16px; stroke-width: 1.5; flex: 0 0 auto; }
   box-shadow: none;
 }
 .btn-create:hover { background: #85b8ff; transform: none; box-shadow: none; }
-.board-toolbar {
-  height: var(--toolbar-h);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 8px 16px;
-  color: #fff;
-  background: var(--color-bg-toolbar);
-  backdrop-filter: blur(8px);
-}
-.board-title-group, .board-toolbar-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.board-title-group h2 { font-size: 1.125rem; line-height: 32px; font-weight: 700; white-space: nowrap; }
-.board-toolbar .icon-btn, .board-action { color: #fff; background: rgba(255,255,255,.16); }
-.board-toolbar .icon-btn:hover, .board-action:hover { color: #fff; background: rgba(255,255,255,.26); transform: none; box-shadow: none; }
-.board-action { height: 32px; padding: 0 12px; gap: 6px; border-radius: 3px; }
-
 #app-main {
-  height: calc(100vh - var(--header-h) - var(--toolbar-h));
+  height: calc(100vh - var(--header-h));
   overflow: hidden;
 }
 .kanban {
@@ -1686,11 +1668,10 @@ svg.lucide { width: 16px; height: 16px; stroke-width: 1.5; flex: 0 0 auto; }
 .tab-nav, #graph-container, [data-compact="true"] .tc-desc-sub { display: none !important; }
 
 @media (max-width: 768px) {
-  :root { --header-h: 48px; --toolbar-h: 52px; --kanban-col-w: min(82vw, 272px); }
+  :root { --header-h: 48px; --kanban-col-w: min(82vw, 272px); }
   body { overflow: hidden; }
   .app-header { flex-wrap: nowrap; padding: 6px 8px; }
-  .board-toolbar { height: var(--toolbar-h); padding: 6px 10px; }
-  #app-main { height: calc(100vh - var(--header-h) - var(--toolbar-h)); }
+  #app-main { height: calc(100vh - var(--header-h)); }
   .kanban { flex-direction: row; gap: 10px; padding: 10px; overflow-x: auto; overflow-y: hidden; }
   .kanban-col { min-width: var(--kanban-col-w); width: var(--kanban-col-w); height: max-content; max-height: 100%; }
   .kanban-col-body { max-height: none; overflow-y: auto; }
@@ -1711,7 +1692,6 @@ svg.lucide { width: 16px; height: 16px; stroke-width: 1.5; flex: 0 0 auto; }
   .app-logo { font-size: 1rem; }
   .btn-create span, .board-action span { display: none; }
   .btn-create, .board-action { width: 32px; padding: 0; }
-  .board-title-group h2 { max-width: 54vw; overflow: hidden; text-overflow: ellipsis; }
   .task-card { padding: 8px 10px; }
   .modal-header, .modal form, #detail-body { padding: 16px; }
   .detail-heading { margin-bottom: 20px; }
@@ -1727,7 +1707,6 @@ svg.lucide { width: 16px; height: 16px; stroke-width: 1.5; flex: 0 0 auto; }
 /* Current Trello board alignment — benchmarked against the shared 2026 board UI. */
 :root {
   --header-h: 48px;
-  --toolbar-h: 64px;
   --kanban-col-w: 272px;
 }
 
@@ -1812,21 +1791,7 @@ body {
 .btn-create:hover { color: #1f1f21; background: #b8acf6; }
 .avatar-btn { width: 28px; height: 28px; background: #9f8fef; color: #1f1f21; }
 
-.board-toolbar {
-  height: 64px;
-  padding: 12px 20px;
-  color: #fff;
-  background: var(--color-bg-toolbar);
-  border-bottom: 1px solid rgba(255,255,255,.06);
-  backdrop-filter: blur(14px);
-}
-.board-title-group { gap: 6px; }
-.board-title-group h2 { margin-right: 4px; font-size: 1.125rem; font-weight: 650; }
-.board-toolbar .icon-btn { color: #e3e3e5; background: transparent; }
-.board-toolbar .icon-btn:hover { background: rgba(255,255,255,.16); }
-.board-member { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: #1f1f21; background: #9f8fef; font-size: .75rem; font-weight: 700; }
-
-#app-main { height: calc(100vh - 112px); overflow: hidden; }
+#app-main { height: calc(100vh - 48px); overflow: hidden; }
 .kanban { gap: 12px; padding: 12px; }
 .kanban-col {
   border-radius: 12px;
@@ -1915,13 +1880,10 @@ body {
 }
 
 @media (max-width: 640px) {
-  :root { --toolbar-h: 56px; }
   .app-header { grid-template-columns: minmax(0, 1fr) auto auto; padding: 6px 8px; }
   .app-logo, .btn-create { display: none; }
   .global-search { width: 100%; }
-  .board-toolbar { height: 56px; padding: 8px 10px; }
-  .board-title-group h2 { max-width: 48vw; overflow: hidden; text-overflow: ellipsis; }
-  #app-main { height: calc(100vh - 104px); }
+  #app-main { height: calc(100vh - 48px); }
   .modal-md { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
   .modal-md .modal-content { height: calc(100dvh - 16px); max-height: none; }
   #md-editor-container .vditor-toolbar {

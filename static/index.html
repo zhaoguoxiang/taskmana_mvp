@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TaskMana — 任务图管理系统</title>
-<link rel="stylesheet" href="/static/css/style.css?v=20260806-5">
+<link rel="stylesheet" href="/static/css/style.css?v=20260806-7">
 <!-- Vditor Markdown Editor -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vditor/dist/index.css">
 </head>
@@ -51,16 +51,6 @@
   </button>
 </header>
 
-<!-- ═══ Board toolbar ═══ -->
-<section class="board-toolbar" aria-label="看板工具栏">
-  <div class="board-title-group">
-    <h2>任务看板</h2>
-  </div>
-  <div class="board-toolbar-actions">
-    <span class="board-member" aria-label="当前成员"><span id="board-avatar">T</span></span>
-  </div>
-</section>
-
 <!-- ═══ Main Content ═══ -->
 <main id="app-main">
   <!-- Filled by JS -->
@@ -93,11 +83,11 @@
           <label>状态</label>
           <select id="ft-status">
             <option value="todo">📋 未开始</option>
-            <option value="in_progress">🔄 进行中</option>
             <option value="blocked">🚫 阻塞中</option>
+            <option value="in_progress">🔄 进行中</option>
+            <option value="paused">⏸️ 已暂停</option>
             <option value="done">✅ 已完成</option>
             <option value="cancelled">❌ 已取消</option>
-            <option value="paused">⏸️ 已暂停</option>
           </select>
         </div>
       </div>
@@ -182,6 +172,6 @@
 <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/vditor/dist/index.min.js"></script>
 <script src="/static/js/api.js?v=20260806-6"></script>
-<script src="/static/js/app.js?v=20260806-6"></script>
+<script src="/static/js/app.js?v=20260806-8"></script>
 </body>
 </html>

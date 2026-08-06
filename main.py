@@ -11,7 +11,7 @@ Before first start, create a user:
 
 Required environment variables:
     TASKMANA_SECRET_KEY   — JWT signing key (required)
-    TASKMANA_TOKEN_EXPIRE_MINUTES — token lifetime in minutes (default: 1440)
+    TASKMANA_TOKEN_EXPIRE_MINUTES — token lifetime in minutes (default: 5256000 / 10 years)
 """
 
 from __future__ import annotations

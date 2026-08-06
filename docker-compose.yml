@@ -7,7 +7,7 @@ services:
       - "${TASKMANA_PORT:-8000}:8000"
     environment:
       - TASKMANA_SECRET_KEY=${TASKMANA_SECRET_KEY}
-      - TASKMANA_TOKEN_EXPIRE_MINUTES=${TASKMANA_TOKEN_EXPIRE_MINUTES:-1440}
+      - TASKMANA_TOKEN_EXPIRE_MINUTES=${TASKMANA_TOKEN_EXPIRE_MINUTES:-5256000}
       - TASKMANA_DB_PATH=/app/data/taskmana.db
     volumes:
       - taskmana_data:/app/data

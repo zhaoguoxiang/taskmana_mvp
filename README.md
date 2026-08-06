@@ -114,7 +114,7 @@ docker compose exec taskmana python cli.py create-user
 | 变量 | 必填 | 默认值 | 说明 |
 |---|---|---|---|
 | `TASKMANA_SECRET_KEY` | ✅ | — | JWT 签名密钥 |
-| `TASKMANA_TOKEN_EXPIRE_MINUTES` | ❌ | `1440` | Token 过期时间（分钟） |
+| `TASKMANA_TOKEN_EXPIRE_MINUTES` | ❌ | `5256000` | Token 过期时间（分钟，默认 10 年） |
 | `TASKMANA_PORT` | ❌ | `8000` | 宿主机映射端口 |
 
 ### 数据持久化
@@ -419,7 +419,7 @@ echo $TOKEN
 
 ### 安全注意事项
 
-- JWT Token 有过期时间（默认 24 小时，可通过环境变量 `TASKMANA_TOKEN_EXPIRE_MINUTES` 调整）
+- JWT Token 默认有效期为 10 年，可通过环境变量 `TASKMANA_TOKEN_EXPIRE_MINUTES` 调整；修改签名密钥会立即使已有 Token 失效
 - MCP 服务与 Web 前端共享同一数据库，AI 操作会实时反映在看板中
 - 所有 MCP 操作都会记录审计日志，可在 Web 界面的审计日志中查看
 - 建议为 MCP 客户端使用独立的用户账号，便于区分人工操作和 AI 操作

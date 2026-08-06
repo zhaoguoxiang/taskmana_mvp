@@ -7,6 +7,7 @@ const STATUS_LABEL = {
   todo: '未开始', in_progress: '进行中', blocked: '阻塞中',
   done: '已完成', cancelled: '已取消', paused: '已暂停',
 };
+const STATUS_ORDER = ['todo', 'blocked', 'in_progress', 'paused', 'done', 'cancelled'];
 const STATUS_CSS = {
   todo: 'status-todo', in_progress: 'status-in_progress', blocked: 'status-blocked',
   done: 'status-done', cancelled: 'status-cancelled', paused: 'status-paused',
@@ -100,7 +101,6 @@ function showApp(user) {
   document.getElementById('login-page').hidden = true;
   document.getElementById('app-root').hidden = false;
   document.getElementById('header-avatar').textContent = (user?.username || 'T').charAt(0).toUpperCase();
-  document.getElementById('board-avatar').textContent = (user?.username || 'T').charAt(0).toUpperCase();
 
   // Lazy init: only set up modal and form handlers once.
   if (!document.getElementById('app-root').dataset.initialized) {
@@ -183,12 +183,11 @@ async function refreshTaskList() {
 }
 
 function renderSkeletonKanban() {
-  const cols = ['未开始', '进行中', '阻塞中', '已完成', '已暂停', '已取消'];
   let html = '<div class="kanban">';
-  for (const label of cols) {
+  for (const status of STATUS_ORDER) {
     const count = 2 + Math.floor(Math.random() * 3);
     html += `<div class="kanban-col">`;
-    html += `<div class="kanban-col-header"><span>${label}</span><span class="count">—</span></div>`;
+    html += `<div class="kanban-col-header"><span>${STATUS_LABEL[status]}</span><span class="count">—</span></div>`;
     html += `<div class="kanban-col-body">`;
     for (let i = 0; i < count; i++) {
       html += `<div class="skeleton skeleton-card"></div>`;
@@ -215,9 +214,8 @@ function renderTaskList(container, tasks) {
   }
 
   let cardIndex = 0;
-  const columns = ['todo', 'in_progress', 'blocked', 'done', 'paused', 'cancelled'];
   let html = '<div class="kanban">';
-  for (const status of columns) {
+  for (const status of STATUS_ORDER) {
     const items = groups[status] || [];
     html += `<div class="kanban-col" data-status="${status}">`;
     html += `<div class="kanban-col-header"><span>${STATUS_LABEL[status]}</span><span class="count">${items.length}</span></div>`;
@@ -509,7 +507,7 @@ function renderDetail(t, container) {
             </label>
             <label class="detail-field">状态
               <select id="de-status">
-                ${Object.entries(STATUS_LABEL).map(([value, label]) => `<option value="${value}"${value === t.status ? ' selected' : ''}>${label}</option>`).join('')}
+                ${STATUS_ORDER.map(value => `<option value="${value}"${value === t.status ? ' selected' : ''}>${STATUS_LABEL[value]}</option>`).join('')}
               </select>
             </label>
             <label class="detail-field">标签

@@ -35,7 +35,7 @@ if not SECRET_KEY:
     )
 
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("TASKMANA_TOKEN_EXPIRE_MINUTES", "1440"))  # 24h
+ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("TASKMANA_TOKEN_EXPIRE_MINUTES", "5256000"))  # 10 years
 
 # ── Password hashing ──────────────────────────────────────────────────────────
 
