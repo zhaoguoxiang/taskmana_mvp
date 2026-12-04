@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import event
 from sqlalchemy.engine import Connection
 
-from model import AuditLog, Link, Task
+from taskmana.model import AuditLog, Link, Task
 
 
 # ── Serialization helpers (single source of truth) ────────────────────────────

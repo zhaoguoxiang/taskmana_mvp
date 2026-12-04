@@ -23,10 +23,10 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
-from auth import decode_access_token
-from database import get_engine, get_session
-from model import Link, LinkType, Task, TaskStatus, TaskType, User
-from service import (
+from taskmana.auth import decode_access_token
+from taskmana.database import get_engine, get_session
+from taskmana.model import Link, LinkType, Task, TaskStatus, TaskType, User
+from taskmana.services.tasks import (
     create_link,
     create_task,
     delete_link,
@@ -38,7 +38,7 @@ from service import (
     read_task,
     update_task,
 )
-from audit import link_to_dict, task_to_dict
+from taskmana.audit import link_to_dict, task_to_dict
 
 # ── Context variable for authenticated user ──────────────────────────────────
 

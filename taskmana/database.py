@@ -8,6 +8,7 @@ Foreign keys are enforced at the database level.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Generator
 
@@ -16,8 +17,7 @@ from sqlalchemy import event
 from sqlalchemy.engine import Engine
 from sqlalchemy import text
 
-# Default database file lives next to the project root.
-DEFAULT_DB_PATH = Path(__file__).resolve().parent / "taskmana.db"
+from taskmana.paths import DEFAULT_DB_PATH
 
 _engine = None
 
@@ -33,7 +33,7 @@ def get_engine(db_path: str | Path | None = None):
     """Return (and cache) the SQLAlchemy engine."""
     global _engine
     if _engine is None:
-        path = Path(db_path) if db_path else DEFAULT_DB_PATH
+        path = Path(db_path or os.getenv("TASKMANA_DB_PATH") or DEFAULT_DB_PATH)
         url = f"sqlite:///{path}"
         _engine = create_engine(
             url,
@@ -48,7 +48,7 @@ def init_db(db_path: str | Path | None = None):
     """Create all tables if they don't exist yet, and clean up orphan links."""
     engine = get_engine(db_path)
     # Import all models so SQLModel metadata sees them before create_all.
-    import model  # noqa: F401
+    from taskmana import model  # noqa: F401
     SQLModel.metadata.create_all(engine)
 
     with engine.begin() as connection:
@@ -64,13 +64,13 @@ def init_db(db_path: str | Path | None = None):
         connection.execute(text("CREATE INDEX IF NOT EXISTS ix_task_wbs_position ON task (wbs_position)"))
 
     # Register audit event listeners (after tables are created).
-    import audit  # noqa: F401
+    from taskmana import audit
     audit.register_audit_listeners()
 
     # Clean up orphan links (links whose task no longer exists)
     with Session(engine) as session:
         from sqlmodel import select as _select
-        from model import Link as _Link, Task as _Task
+        from taskmana.model import Link as _Link, Task as _Task
         orphan_links = session.exec(
             _select(_Link).where(
                 ~_Link.from_task_id.in_(_select(_Task.id))

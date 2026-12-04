@@ -17,7 +17,6 @@ import contextlib
 import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime
-from pathlib import Path
 
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Request
 from fastapi.staticfiles import StaticFiles
@@ -28,9 +27,10 @@ from slowapi.util import get_remote_address
 from slowapi.middleware import SlowAPIMiddleware
 from sqlmodel import Session
 
-from database import get_session
-from model import Task, Link, AuditLog, User, TaskStatus, TaskType, LinkType
-from service import (
+from taskmana.paths import STATIC_DIR, UPLOADS_DIR
+from taskmana.database import get_session
+from taskmana.model import Task, Link, AuditLog, User, TaskStatus, TaskType, LinkType
+from taskmana.services.tasks import (
     create_task,
     list_tasks,
     read_task,
@@ -47,8 +47,8 @@ from service import (
     list_audit_logs,
     read_audit_log,
 )
-from audit import task_to_dict, link_to_dict
-from auth import (
+from taskmana.audit import task_to_dict, link_to_dict, register_audit_listeners
+from taskmana.auth import (
     get_current_user,
     get_optional_user,
     hash_password,
@@ -57,7 +57,7 @@ from auth import (
     UserLogin,
     UserResponse,
 )
-from mcp_serve import mount_mcp, MCPAuthMiddleware, mcp
+from taskmana.mcp.server import mount_mcp, MCPAuthMiddleware, mcp
 
 app = FastAPI(
     title="TaskMana MVP",
@@ -73,8 +73,6 @@ app.add_middleware(SlowAPIMiddleware)
 
 # ── Static files ──────────────────────────────────────────────────────────────
 
-STATIC_DIR = Path(__file__).resolve().parent / "static"
-UPLOADS_DIR = STATIC_DIR / "uploads"
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 
 ALLOWED_IMAGE_TYPES = {
@@ -514,6 +512,7 @@ async def api_upload_image(
 @contextlib.asynccontextmanager
 async def _app_lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Lifespan that manages the MCP session manager lifecycle."""
+    register_audit_listeners()
     async with mcp.session_manager.run():
         yield
 

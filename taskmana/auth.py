@@ -19,8 +19,8 @@ from sqlmodel import Session, select
 
 import bcrypt
 
-from database import get_session
-from model import User
+from taskmana.database import get_session
+from taskmana.model import User
 
 load_dotenv()  # Load .env so both main.py and cli.py pick up config
 

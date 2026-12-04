@@ -97,6 +97,8 @@ uv run python main.py --reload
 
 ### 快速启动（docker compose）
 
+以下命令均从仓库根目录执行。
+
 ```bash
 # 1. 配置环境变量（如尚未创建）
 cp .env.example .env
@@ -104,10 +106,10 @@ cp .env.example .env
 # 生成随机密钥: python -c "import secrets; print(secrets.token_urlsafe(32))"
 
 # 2. 构建并启动
-docker compose up -d
+docker compose -f docker/docker-compose.yml up -d
 
 # 3. 创建初始用户
-docker compose exec taskmana python cli.py create-user
+docker compose -f docker/docker-compose.yml exec taskmana python cli.py create-user
 ```
 
 服务启动后访问 `http://localhost:8000`。
@@ -131,25 +133,25 @@ docker compose exec taskmana python cli.py create-user
 
 ```bash
 # 查看日志
-docker compose logs -f
+docker compose -f docker/docker-compose.yml logs -f
 
 # 停止服务
-docker compose down
+docker compose -f docker/docker-compose.yml down
 
 # 停止并删除数据卷（慎用！会清空数据库）
-docker compose down -v
+docker compose -f docker/docker-compose.yml down -v
 
 # 重新构建镜像
-docker compose build --no-cache
+docker compose -f docker/docker-compose.yml build --no-cache
 
 # 进入容器 shell
-docker compose exec taskmana bash
+docker compose -f docker/docker-compose.yml exec taskmana bash
 ```
 
 ### 开发模式（热重载）
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+docker compose -f docker/docker-compose.yml -f docker/docker-compose.dev.yml up
 ```
 
 开发模式下源码通过 bind-mount 挂载，修改 Python 代码后服务自动重启，前端静态文件修改即时生效。
@@ -158,7 +160,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up
 
 ```bash
 # 构建镜像
-docker build -t taskmana-mvp .
+docker build -f docker/Dockerfile -t taskmana-mvp .
 
 # 运行容器
 docker run -d \
@@ -274,20 +276,26 @@ echo "your-secret-key" | docker secret create taskmana_secret_key -
 
 ```text
 .
-├── api.py                 # FastAPI 应用、路由和请求/响应模型
-├── audit.py               # 审计日志序列化与事件监听
-├── database.py            # SQLite 引擎、会话和初始化逻辑
-├── main.py                # 服务启动入口
-├── mcp_serve.py           # MCP Server 定义（工具 + 认证中间件）
-├── model.py               # SQLModel 数据模型和枚举
-├── service.py             # 任务、链接、审计日志服务层
-├── auth.py                # JWT 认证与用户管理
-├── cli.py                 # 命令行工具（创建用户等）
+├── taskmana/
+│   ├── __main__.py        # 服务启动（uv run python -m taskmana）
+│   ├── cli.py             # 管理命令（uv run python -m taskmana.cli create-user）
+│   ├── web/app.py         # FastAPI 应用、路由和请求/响应模型
+│   ├── mcp/server.py      # MCP 工具和认证中间件
+│   ├── services/tasks.py  # 任务、链接、WBS 和排期规则
+│   ├── model.py           # SQLModel 数据模型和枚举
+│   ├── database.py        # SQLite 引擎、会话和初始化逻辑
+│   ├── paths.py           # 默认数据库、静态资源和上传目录的位置
+│   ├── audit.py           # 审计日志序列化与事件监听
+│   └── auth.py            # JWT 认证与密码校验
+├── main.py                # 服务启动兼容入口
+├── cli.py                 # 管理命令兼容入口
 ├── pyproject.toml         # 项目元信息和依赖
-├── Dockerfile             # 生产环境 Docker 镜像
-├── Dockerfile.dev         # 开发环境 Docker 镜像（含热重载）
-├── docker-compose.yml     # Docker Compose 编排（生产）
-├── docker-compose.dev.yml # Docker Compose 覆盖（开发）
+├── docker/
+│   ├── Dockerfile             # 生产镜像
+│   ├── Dockerfile.dev         # 开发镜像
+│   ├── docker-compose.yml     # 生产配置
+│   └── docker-compose.dev.yml # 开发覆盖配置
+├── skills/SKILL.md        # TaskMana 使用说明（供代理调用）
 ├── .dockerignore          # Docker 构建忽略文件
 └── static/
     ├── index.html         # 前端入口
@@ -300,10 +308,10 @@ echo "your-secret-key" | docker secret create taskmana_secret_key -
 
 ## 开发说明
 
-- 后端入口是 `main.py`，实际 FastAPI app 定义在 `api.py`
+- 后端入口是 `main.py`，实际 FastAPI app 定义在 `taskmana/web/app.py`
 - 数据库初始化在服务启动前自动执行
 - 静态前端由 FastAPI 挂载在 `/static`，根路径 `/` 返回 `static/index.html`
-- API 返回值通过 `audit.py` 中的序列化函数统一处理
+- API 返回值通过 `taskmana/audit.py` 中的序列化函数统一处理
 - 删除任务时会同时删除与该任务相关的链接
 - SQLite 外键约束会在连接时自动启用
 

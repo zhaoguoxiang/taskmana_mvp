@@ -1,14 +1,14 @@
 # Development override — bind-mounts source code for hot-reload
-# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+# From the repository root: docker compose -f docker/docker-compose.yml -f docker/docker-compose.dev.yml up
 
 services:
   taskmana:
     build:
-      dockerfile: Dockerfile.dev
+      dockerfile: docker/Dockerfile.dev
     environment:
       - TASKMANA_DB_PATH=/app/data/taskmana.db
     volumes:
-      - .:/app
+      - ..:/app
       - taskmana_data:/app/data
       - taskmana_uploads:/app/uploads
     command: ["--reload"]

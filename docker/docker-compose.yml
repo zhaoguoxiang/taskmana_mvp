@@ -1,6 +1,10 @@
+name: taskmana_mvp
+
 services:
   taskmana:
-    build: .
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
     container_name: taskmana-mvp
     restart: unless-stopped
     ports:
@@ -13,7 +17,7 @@ services:
       - taskmana_data:/app/data
       - taskmana_uploads:/app/uploads
     # For development, mount the code directory:
-    #   docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+    #   docker compose -f docker/docker-compose.yml -f docker/docker-compose.dev.yml up
 
 volumes:
   taskmana_data:

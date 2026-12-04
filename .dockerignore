@@ -31,8 +31,7 @@ uploads/*
 .github/
 
 # Docker
-Dockerfile
-docker-compose.yml
+docker/
 .dockerignore
 
 # Misc

@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from model import AuditLog, Link, LinkType, Task, TaskStatus, TaskType
+from taskmana.model import AuditLog, Link, LinkType, Task, TaskStatus, TaskType
 
 _UNSET = object()
 
